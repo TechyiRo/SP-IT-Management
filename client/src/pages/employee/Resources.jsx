@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
 import api from '../../api/axios';
-import { Package, Building2, Plus, Search, Trash2, X, Edit, Warehouse, Truck } from 'lucide-react';
+import { Package, Building2, Plus, Search, Trash2, X, Edit, Warehouse, Truck, Layers } from 'lucide-react';
 import Modal from '../../components/ui/Modal';
+import MaterialSourcePanel from '../../components/resources/MaterialSourcePanel';
 
 const Resources = () => {
-    const [activeTab, setActiveTab] = useState('products'); // products | companies | inventory | tracking
+    const [activeTab, setActiveTab] = useState('material_source'); // material_source | products | companies | inventory | tracking
     const [products, setProducts] = useState([]);
     const [companies, setCompanies] = useState([]);
     const [inventory, setInventory] = useState([]);
@@ -328,12 +329,17 @@ const Resources = () => {
             </div>
 
             <div className="flex gap-2 border-b border-white/10 overflow-x-auto no-scrollbar">
+                <TabButton id="material_source" label="Material Source" icon={Layers} />
                 <TabButton id="products" label="My Products" icon={Package} />
                 <TabButton id="companies" label="My Companies" icon={Building2} />
                 <TabButton id="inventory" label="Material Inventory" icon={Warehouse} />
                 <TabButton id="tracking" label="Material Tracking" icon={Truck} />
             </div>
 
+            {activeTab === 'material_source' ? (
+                <MaterialSourcePanel />
+            ) : (
+            <>
             <div className="flex justify-between items-center bg-white/5 p-4 rounded-xl">
                 <div className="relative w-full max-w-sm">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
@@ -474,6 +480,8 @@ const Resources = () => {
                     </div>
                 ))}
             </div>
+            </>
+            )}
 
             {/* Product Modal */}
             <Modal isOpen={isProductModalOpen} onClose={() => setIsProductModalOpen(false)} title={editingId ? "Edit Product" : "Add New Product"}>

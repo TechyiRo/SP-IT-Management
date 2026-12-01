@@ -8,9 +8,10 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import Modal from '../../components/ui/Modal';
+import MaterialSourcePanel from '../../components/resources/MaterialSourcePanel';
 
 const AdminResources = () => {
-    const [activeTab, setActiveTab] = useState('products'); 
+    const [activeTab, setActiveTab] = useState('material_source'); 
     const [products, setProducts] = useState([]);
     const [companies, setCompanies] = useState([]);
     const [inventory, setInventory] = useState([]);
@@ -203,27 +204,34 @@ const AdminResources = () => {
                     </p>
                 </div>
                 
-                <button 
-                    onClick={() => {
-                        setEditingId(null);
-                        if (activeTab === 'products') { setProductForm({ name: '', serialNumber: '', type: productTypes[0] || '' }); setIsProductModalOpen(true); }
-                        else if (activeTab === 'companies') { setCompanyForm({ name: '', address: '', type: 'Client', contactPerson: '', email: '', phone: '' }); setIsCompanyModalOpen(true); }
-                        else if (activeTab === 'inventory') { setInventoryForm({ name: '', quantity: '', vendors: [], variant: '' }); setIsInventoryModalOpen(true); }
-                        else { setTrackingForm({ company: '', products: [], status: 'On Road', transportation: '', transportationCharges: 0 }); setIsTrackingModalOpen(true); }
-                    }}
-                    className="glass-button flex items-center gap-3 py-4 ml-16 lg:ml-0"
-                >
-                    <Plus size={20} /> DEPLOY {activeTab.toUpperCase().slice(0, -1)}
-                </button>
+                {activeTab !== 'material_source' && (
+                    <button 
+                        onClick={() => {
+                            setEditingId(null);
+                            if (activeTab === 'products') { setProductForm({ name: '', serialNumber: '', type: productTypes[0] || '' }); setIsProductModalOpen(true); }
+                            else if (activeTab === 'companies') { setCompanyForm({ name: '', address: '', type: 'Client', contactPerson: '', email: '', phone: '' }); setIsCompanyModalOpen(true); }
+                            else if (activeTab === 'inventory') { setInventoryForm({ name: '', quantity: '', vendors: [], variant: '' }); setIsInventoryModalOpen(true); }
+                            else { setTrackingForm({ company: '', products: [], status: 'On Road', transportation: '', transportationCharges: 0 }); setIsTrackingModalOpen(true); }
+                        }}
+                        className="glass-button flex items-center gap-3 py-4 ml-16 lg:ml-0"
+                    >
+                        <Plus size={20} /> DEPLOY {activeTab.toUpperCase().slice(0, -1)}
+                    </button>
+                )}
             </div>
 
             <div className="glass-card p-0 flex border-white/5 bg-black/20 overflow-x-auto no-scrollbar">
+                <TabButton id="material_source" label="Material Source" icon={Layers} />
                 <TabButton id="products" label="Assets" icon={Package} />
                 <TabButton id="companies" label="Enterprises" icon={Building2} />
                 <TabButton id="inventory" label="Supplies" icon={Warehouse} />
                 <TabButton id="tracking" label="Logistics" icon={Truck} />
             </div>
 
+            {activeTab === 'material_source' ? (
+                <MaterialSourcePanel />
+            ) : (
+            <>
             <div className="glass-card p-6 border-indigo-500/10 shadow-xl group">
                 <div className="relative">
                     <Search className="absolute left-6 top-1/2 -translate-y-1/2 text-slate-500 group-hover:text-indigo-500 transition-colors duration-500 w-5 h-5" />
@@ -341,6 +349,8 @@ const AdminResources = () => {
                     </AnimatePresence>
                 )}
             </div>
+            </>
+            )}
 
             {/* Modals Shared UI Component Override - Using Modal component */}
             {/* The actual forms are handled within the existing Modal component logic */}

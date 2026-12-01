@@ -4,6 +4,39 @@ const Credential = require('../models/Credential');
 const User = require('../models/User');
 const verifyToken = require('../middleware/auth'); // Assuming auth middleware exists
 
+// Get all credentials with company info
+router.get('/', verifyToken, async (req, res) => {
+    try {
+        let canViewDetails = true;
+
+        if (req.user.role !== 'admin') {
+            const user = await User.findById(req.user.id);
+            if (!user || !user.permissions?.canManagePasswords) {
+                return res.status(403).json({ message: "Access Denied: Permission required" });
+            }
+            canViewDetails = user.permissions?.canViewPasswordDetails || false;
+        }
+
+        const credentials = await Credential.find()
+            .populate('company', 'name type industry email city contactPerson')
+            .populate('addedBy', 'fullName');
+
+        if (!canViewDetails) {
+            const masked = credentials.map(cred => ({
+                ...cred.toObject(),
+                password: '',
+                details: '',
+                isRestricted: true
+            }));
+            return res.json(masked);
+        }
+
+        res.json(credentials);
+    } catch (err) {
+        res.status(500).json({ message: err.message });
+    }
+});
+
 // Get credentials for a specific company
 router.get('/:companyId', verifyToken, async (req, res) => {
     try {

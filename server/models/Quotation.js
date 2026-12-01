@@ -1,0 +1,44 @@
+const mongoose = require('mongoose');
+
+const QuotationItemSchema = new mongoose.Schema({
+    materialProduct: { type: mongoose.Schema.Types.ObjectId, ref: 'MaterialProduct' },
+    category: { type: String, default: '' },
+    brand: { type: String, default: '' },
+    name: { type: String, required: true, trim: true },
+    modelNo: { type: String, default: '', trim: true },
+    description: { type: String, default: '', trim: true },
+    qty: { type: Number, required: true, default: 1, min: 1 },
+    unit: { type: String, default: 'Unit', trim: true },
+    unitPrice: { type: Number, required: true, default: 0 },
+    discountPercent: { type: Number, default: 0 },
+    taxPercent: { type: Number, default: 18 },
+    total: { type: Number, required: true, default: 0 }
+}, { _id: false });
+
+const QuotationSchema = new mongoose.Schema({
+    quotationNo: { type: String, required: true, unique: true, trim: true },
+    date: { type: Date, default: Date.now },
+    validUntil: { type: Date },
+    company: { type: mongoose.Schema.Types.ObjectId, ref: 'Company' },
+    clientName: { type: String, required: true, trim: true },
+    clientEmail: { type: String, default: '', trim: true },
+    clientPhone: { type: String, default: '', trim: true },
+    clientAddress: { type: String, default: '', trim: true },
+    clientGst: { type: String, default: '', trim: true },
+    subject: { type: String, default: '', trim: true },
+    items: [QuotationItemSchema],
+    subtotal: { type: Number, default: 0 },
+    discountAmount: { type: Number, default: 0 },
+    taxAmount: { type: Number, default: 0 },
+    grandTotal: { type: Number, default: 0 },
+    terms: { type: String, default: '' },
+    notes: { type: String, default: '' },
+    status: {
+        type: String,
+        enum: ['Draft', 'Sent', 'Approved', 'Rejected'],
+        default: 'Draft'
+    },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
+}, { timestamps: true });
+
+module.exports = mongoose.model('Quotation', QuotationSchema);

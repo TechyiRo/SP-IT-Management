@@ -1,0 +1,218 @@
+const express = require('express');
+const router = express.Router();
+const auth = require('../middleware/auth');
+const Quotation = require('../models/Quotation');
+
+// Helper: calculate totals safely on server
+const computeQuotationTotals = (items = []) => {
+    let subtotal = 0;
+    let discountAmount = 0;
+    let taxAmount = 0;
+
+    const normalizedItems = items.map(item => {
+        const qty = Number(item.qty) || 1;
+        const unitPrice = Number(item.unitPrice) || 0;
+        const discountPercent = Number(item.discountPercent) || 0;
+        const taxPercent = item.taxPercent !== undefined ? Number(item.taxPercent) : 18;
+
+        const baseAmount = qty * unitPrice;
+        const itemDiscount = (baseAmount * discountPercent) / 100;
+        const taxableAmount = baseAmount - itemDiscount;
+        const itemTax = (taxableAmount * taxPercent) / 100;
+        const total = taxableAmount + itemTax;
+
+        subtotal += baseAmount;
+        discountAmount += itemDiscount;
+        taxAmount += itemTax;
+
+        return {
+            ...item,
+            qty,
+            unitPrice,
+            discountPercent,
+            taxPercent,
+            total: Math.round(total * 100) / 100
+        };
+    });
+
+    const grandTotal = Math.round((subtotal - discountAmount + taxAmount) * 100) / 100;
+    return {
+        items: normalizedItems,
+        subtotal: Math.round(subtotal * 100) / 100,
+        discountAmount: Math.round(discountAmount * 100) / 100,
+        taxAmount: Math.round(taxAmount * 100) / 100,
+        grandTotal
+    };
+};
+
+// @route   GET /api/quotations/next-number
+// @desc    Suggest next quotation number
+// @access  Private
+router.get('/next-number', auth, async (req, res) => {
+    try {
+        const year = new Date().getFullYear();
+        const count = await Quotation.countDocuments();
+        let seq = count + 1;
+        let candidate = `QT-${year}-${String(seq).padStart(4, '0')}`;
+        while (await Quotation.exists({ quotationNo: candidate })) {
+            seq += 1;
+            candidate = `QT-${year}-${String(seq).padStart(4, '0')}`;
+        }
+        res.json({ quotationNo: candidate });
+    } catch (err) {
+        console.error('Next quotation no error:', err);
+        res.status(500).json({ msg: 'Server Error' });
+    }
+});
+
+// @route   GET /api/quotations
+// @desc    Get quotations (Admin gets all; Employee gets their own)
+// @access  Private
+router.get('/', auth, async (req, res) => {
+    try {
+        const filter = req.user.role === 'admin' ? {} : { createdBy: req.user.id };
+        const quotations = await Quotation.find(filter)
+            .populate('company', 'name email phone address contactPerson')
+            .populate('createdBy', 'fullName designation')
+            .sort({ createdAt: -1 });
+        res.json(quotations);
+    } catch (err) {
+        console.error('Get quotations error:', err);
+        res.status(500).json({ msg: 'Server Error' });
+    }
+});
+
+// @route   POST /api/quotations
+// @desc    Create a quotation
+// @access  Private
+router.post('/', auth, async (req, res) => {
+    try {
+        const {
+            quotationNo, date, validUntil, company, clientName,
+            clientEmail, clientPhone, clientAddress, clientGst,
+            subject, items, terms, notes, status
+        } = req.body;
+
+        if (!clientName || !clientName.trim()) {
+            return res.status(400).json({ msg: 'Client name is required' });
+        }
+        if (!Array.isArray(items) || items.length === 0) {
+            return res.status(400).json({ msg: 'At least one quotation item is required' });
+        }
+
+        let finalQuotationNo = quotationNo?.trim();
+        if (!finalQuotationNo) {
+            const year = new Date().getFullYear();
+            const count = await Quotation.countDocuments() + 1;
+            finalQuotationNo = `QT-${year}-${String(count).padStart(4, '0')}`;
+        }
+
+        const totals = computeQuotationTotals(items);
+
+        const quotation = new Quotation({
+            quotationNo: finalQuotationNo,
+            date: date || new Date(),
+            validUntil: validUntil || undefined,
+            company: company || undefined,
+            clientName: clientName.trim(),
+            clientEmail: clientEmail?.trim() || '',
+            clientPhone: clientPhone?.trim() || '',
+            clientAddress: clientAddress?.trim() || '',
+            clientGst: clientGst?.trim() || '',
+            subject: subject?.trim() || '',
+            ...totals,
+            terms: terms || '',
+            notes: notes || '',
+            status: status || 'Draft',
+            createdBy: req.user.id
+        });
+
+        await quotation.save();
+        const populated = await Quotation.findById(quotation._id)
+            .populate('company', 'name email phone address contactPerson')
+            .populate('createdBy', 'fullName designation');
+
+        res.status(201).json(populated);
+    } catch (err) {
+        console.error('Create quotation error:', err);
+        if (err.code === 11000) {
+            return res.status(400).json({ msg: 'Quotation number already exists' });
+        }
+        res.status(500).json({ msg: err.message || 'Server Error' });
+    }
+});
+
+// @route   PUT /api/quotations/:id
+// @desc    Update a quotation
+// @access  Private
+router.put('/:id', auth, async (req, res) => {
+    try {
+        const quotation = await Quotation.findById(req.params.id);
+        if (!quotation) return res.status(404).json({ msg: 'Quotation not found' });
+
+        if (req.user.role !== 'admin' && quotation.createdBy.toString() !== req.user.id) {
+            return res.status(403).json({ msg: 'Not authorized' });
+        }
+
+        const {
+            quotationNo, date, validUntil, company, clientName,
+            clientEmail, clientPhone, clientAddress, clientGst,
+            subject, items, terms, notes, status
+        } = req.body;
+
+        if (quotationNo?.trim()) quotation.quotationNo = quotationNo.trim();
+        if (date) quotation.date = date;
+        if (validUntil !== undefined) quotation.validUntil = validUntil || undefined;
+        if (company !== undefined) quotation.company = company || undefined;
+        if (clientName?.trim()) quotation.clientName = clientName.trim();
+        if (clientEmail !== undefined) quotation.clientEmail = clientEmail.trim();
+        if (clientPhone !== undefined) quotation.clientPhone = clientPhone.trim();
+        if (clientAddress !== undefined) quotation.clientAddress = clientAddress.trim();
+        if (clientGst !== undefined) quotation.clientGst = clientGst.trim();
+        if (subject !== undefined) quotation.subject = subject.trim();
+        if (terms !== undefined) quotation.terms = terms;
+        if (notes !== undefined) quotation.notes = notes;
+        if (status) quotation.status = status;
+
+        if (Array.isArray(items) && items.length > 0) {
+            const totals = computeQuotationTotals(items);
+            quotation.items = totals.items;
+            quotation.subtotal = totals.subtotal;
+            quotation.discountAmount = totals.discountAmount;
+            quotation.taxAmount = totals.taxAmount;
+            quotation.grandTotal = totals.grandTotal;
+        }
+
+        await quotation.save();
+        const populated = await Quotation.findById(quotation._id)
+            .populate('company', 'name email phone address contactPerson')
+            .populate('createdBy', 'fullName designation');
+
+        res.json(populated);
+    } catch (err) {
+        console.error('Update quotation error:', err);
+        res.status(500).json({ msg: err.message || 'Server Error' });
+    }
+});
+
+// @route   DELETE /api/quotations/:id
+// @desc    Delete a quotation
+// @access  Private
+router.delete('/:id', auth, async (req, res) => {
+    try {
+        const quotation = await Quotation.findById(req.params.id);
+        if (!quotation) return res.status(404).json({ msg: 'Quotation not found' });
+
+        if (req.user.role !== 'admin' && quotation.createdBy.toString() !== req.user.id) {
+            return res.status(403).json({ msg: 'Not authorized' });
+        }
+
+        await Quotation.findByIdAndDelete(req.params.id);
+        res.json({ msg: 'Quotation deleted' });
+    } catch (err) {
+        console.error('Delete quotation error:', err);
+        res.status(500).json({ msg: 'Server Error' });
+    }
+});
+
+module.exports = router;

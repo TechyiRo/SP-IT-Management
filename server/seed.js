@@ -1,7 +1,14 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const dotenv = require('dotenv');
+const dns = require('dns');
 const User = require('./models/User');
+
+try {
+    dns.setServers(['8.8.8.8', '8.8.4.4']);
+} catch (e) {
+    console.error('DNS setup error:', e);
+}
 
 dotenv.config();
 

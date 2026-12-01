@@ -105,6 +105,26 @@ router.put('/:id', [auth, upload.array('attachments', 10)], async (req, res) => 
     }
 });
 
+// @route   DELETE api/work/:id
+// @desc    Delete work log
+// @access  Private
+router.delete('/:id', auth, async (req, res) => {
+    try {
+        const log = await WorkLog.findById(req.params.id);
+        if (!log) return res.status(404).json({ msg: 'Work log not found' });
+
+        if (log.employee.toString() !== req.user.id && req.user.role !== 'admin') {
+            return res.status(401).json({ msg: 'Not authorized' });
+        }
+
+        await WorkLog.findByIdAndDelete(req.params.id);
+        res.json({ msg: 'Work log removed successfully' });
+    } catch (err) {
+        console.error(err.message);
+        res.status(500).json({ msg: err.message, error: err });
+    }
+});
+
 // @route   GET api/work/me
 // @desc    Get my work logs
 // @access  Private

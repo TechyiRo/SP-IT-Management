@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LogOut, Home, UserCheck, CheckSquare, FileText, Package, IndianRupee, MapPin, Palette, Key, MoreHorizontal, X } from 'lucide-react';
+import { LogOut, Home, UserCheck, CheckSquare, FileText, Package, IndianRupee, MapPin, Palette, Key, MoreHorizontal, X, PanelLeftClose, PanelLeftOpen, FileSpreadsheet } from 'lucide-react';
 import clsx from 'clsx';
 import Notifications from '../components/ui/Notifications';
 import { useState, useEffect } from 'react';
@@ -15,6 +15,19 @@ const EmployeeLayout = () => {
     const [gpsStatus, setGpsStatus] = useState('initializing');
     const [gpsErrorMsg, setGpsErrorMsg] = useState('');
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+    // Sidebar Collapse State (icons-only mode when closed, persisted)
+    const [isCollapsed, setIsCollapsed] = useState(() => {
+        return localStorage.getItem('employeeSidebarCollapsed') === 'true';
+    });
+
+    const toggleSidebarCollapse = () => {
+        setIsCollapsed(prev => {
+            const next = !prev;
+            localStorage.setItem('employeeSidebarCollapsed', String(next));
+            return next;
+        });
+    };
 
     // Theme State
     const [currentTheme, setCurrentTheme] = useState(localStorage.getItem('mobileTheme') || 'vibrant');
@@ -88,6 +101,7 @@ const EmployeeLayout = () => {
         { path: '/employee/attendance', icon: UserCheck, label: 'Attendance' },
         { path: '/employee/tasks', icon: CheckSquare, label: 'Tasks' },
         { path: '/employee/work-log', icon: FileText, label: 'Work Log' },
+        { path: '/employee/quotations', icon: FileSpreadsheet, label: 'Quotations' },
         ...(user?.permissions?.canManagePasswords ? [{ path: '/employee/password-manager', icon: Key, label: 'Passwords' }] : []),
         ...(user?.permissions?.canAccessResources ? [{ path: '/employee/resources', icon: Package, label: 'Resources' }] : []),
         { path: '/employee/salary', icon: IndianRupee, label: 'Salary' },
@@ -98,17 +112,59 @@ const EmployeeLayout = () => {
     const mobileMoreItems = allMenuItems.slice(4);
 
     return (
-        <div className={`flex h-screen overflow-hidden ${themeParams.bg}`}>
+        <div className={`flex h-screen overflow-hidden ${themeParams.bg} relative`}>
+            {/* Ambient Background Lighting Mesh */}
+            <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+                <div className="absolute top-[-10%] left-[-10%] w-[450px] h-[450px] bg-indigo-600/15 rounded-full blur-[130px] animate-float-slow"></div>
+                <div className="absolute bottom-[-10%] right-[-10%] w-[450px] h-[450px] bg-cyan-600/15 rounded-full blur-[140px] animate-pulse-slow"></div>
+                <div className="absolute top-[40%] right-[20%] w-[350px] h-[350px] bg-purple-600/10 rounded-full blur-[120px]"></div>
+            </div>
+
             {/* ═══════════════════════════════════════════
-                DESKTOP SIDEBAR (md+)
+                DESKTOP SIDEBAR (md+) — Expanded or Icons-Only
             ═══════════════════════════════════════════ */}
-            <aside className={`fixed md:relative inset-y-0 left-0 z-50 w-64 ${themeParams.card} m-0 md:m-4 md:mr-0 rounded-none md:rounded-2xl hidden md:flex flex-col transition-transform duration-300 ease-in-out`}>
-                <div className="p-6 border-b border-white/10 flex items-center gap-3">
-                    <img src="/logo.png" alt="SP IT Logo" className="w-10 h-10 object-contain" />
-                    <span className={`font-bold text-lg tracking-wide ${themeParams.text}`}>SP IT</span>
+            <aside className={clsx(
+                "fixed md:relative inset-y-0 left-0 z-50 m-0 md:m-4 md:mr-0 rounded-none md:rounded-2xl hidden md:flex flex-col transition-all duration-300 ease-in-out shrink-0",
+                "backdrop-blur-3xl bg-slate-950/65 border border-white/10 shadow-glass",
+                isCollapsed ? "md:w-20" : "md:w-64"
+            )}>
+                <div className={clsx(
+                    "border-b border-white/[0.08] flex items-center",
+                    isCollapsed ? "p-3.5 justify-center flex-col gap-2.5" : "p-5 justify-between"
+                )}>
+                    <div className="flex items-center gap-3 min-w-0">
+                        <div
+                            onClick={isCollapsed ? toggleSidebarCollapse : undefined}
+                            title={isCollapsed ? "Expand Sidebar" : undefined}
+                            className={clsx(
+                                "w-10 h-10 rounded-xl bg-gradient-to-br from-white/10 to-white/[0.02] border border-white/15 flex items-center justify-center shadow-inner shrink-0",
+                                isCollapsed && "cursor-pointer hover:border-indigo-400/50 transition-colors"
+                            )}
+                        >
+                            <img src="/logo.png" alt="SP IT Logo" className="w-6 h-6 object-contain" />
+                        </div>
+                        {!isCollapsed && (
+                            <div className="min-w-0">
+                                <span className="font-extrabold text-base tracking-tight text-white block truncate">SP SYSTEMS</span>
+                                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block truncate">Employee Portal</span>
+                            </div>
+                        )}
+                    </div>
+                    {/* Close / Collapse / Expand Sidebar button */}
+                    <button
+                        onClick={toggleSidebarCollapse}
+                        className="w-8 h-8 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-colors border border-white/10 shrink-0"
+                        title={isCollapsed ? "Open Full Menu" : "Collapse to Icons"}
+                        aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                    >
+                        {isCollapsed ? <PanelLeftOpen size={16} className="text-cyan-400" /> : <PanelLeftClose size={16} />}
+                    </button>
                 </div>
 
-                <nav className="flex-1 overflow-y-auto p-4 space-y-2">
+                <nav className={clsx(
+                    "flex-1 overflow-y-auto space-y-1.5 custom-scrollbar",
+                    isCollapsed ? "p-2.5" : "p-4"
+                )}>
                     {allMenuItems.map((item) => {
                         const Icon = item.icon;
                         const isActive = location.pathname === item.path;
@@ -116,50 +172,104 @@ const EmployeeLayout = () => {
                             <Link
                                 key={item.path}
                                 to={item.path}
+                                title={isCollapsed ? item.label : undefined}
                                 className={clsx(
-                                    "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 group",
+                                    "flex items-center rounded-xl transition-all duration-300 group",
+                                    isCollapsed ? "justify-center p-2" : "gap-3 px-3.5 py-2.5",
                                     isActive
-                                        ? (currentTheme === 'soft' ? "bg-white border border-slate-200 shadow-sm text-cyan-600" : "bg-primary/20 text-white shadow-lg border border-white/10")
-                                        : (currentTheme === 'soft' ? "text-slate-500 hover:bg-slate-100" : "text-gray-400 hover:bg-white/5 hover:text-white")
+                                        ? "bg-gradient-to-r from-indigo-500/25 to-purple-500/10 text-white border border-indigo-400/30 shadow-[0_0_20px_rgba(99,102,241,0.25),inset_0_1px_1px_rgba(255,255,255,0.2)] font-bold"
+                                        : "text-slate-300 hover:bg-white/[0.05] hover:text-white border border-transparent hover:border-white/10"
                                 )}
                             >
-                                <Icon className={clsx("w-5 h-5 transition-transform group-hover:scale-110",
-                                    isActive ? "text-cyan-400" : (currentTheme === 'soft' ? "text-slate-400 group-hover:text-cyan-600" : "text-gray-400 group-hover:text-cyan-400")
-                                )} />
-                                <span>{item.label}</span>
+                                <div className={clsx(
+                                    "w-8 h-8 rounded-lg flex items-center justify-center transition-all shrink-0",
+                                    isActive ? "bg-indigo-500 text-white shadow-[0_0_12px_rgba(99,102,241,0.5)]" : "bg-white/[0.04] text-slate-400 group-hover:text-indigo-300"
+                                )}>
+                                    <Icon size={16} />
+                                </div>
+                                {!isCollapsed && <span className="text-xs font-semibold truncate">{item.label}</span>}
                             </Link>
                         );
                     })}
                 </nav>
 
-                <div className="p-4 border-t border-white/10 space-y-4">
-                    <button
-                        onClick={() => setIsThemeModalOpen(true)}
-                        className={clsx(
-                            "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 group border",
-                            currentTheme === 'soft' ? "border-slate-200 hover:bg-slate-100 text-slate-700" : "border-white/10 hover:bg-white/5 text-gray-300 hover:text-white"
-                        )}
-                    >
-                        <Palette className="w-5 h-5" />
-                        <span className="text-sm font-medium">Change Theme</span>
-                    </button>
+                <div className={clsx(
+                    "border-t border-white/[0.08] space-y-3 bg-white/[0.01]",
+                    isCollapsed ? "p-2.5 flex flex-col items-center" : "p-4"
+                )}>
+                    {!isCollapsed ? (
+                        <>
+                            <button
+                                onClick={() => setIsThemeModalOpen(true)}
+                                className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 hover:text-white transition-all border border-white/10 text-xs font-semibold shadow-sm"
+                            >
+                                <Palette size={14} className="text-indigo-400" />
+                                <span>Theme Palette</span>
+                            </button>
 
-                    {/* GPS Desktop */}
-                    <div className="flex flex-col gap-1">
-                        <div className={`text-xs flex items-center gap-2 justify-center py-1 rounded border ${
-                            gpsStatus === 'active' ? 'bg-green-500/10 text-green-400 border-green-500/20' :
-                            gpsStatus === 'error' ? 'bg-red-500/10 text-red-400 border-red-500/20' :
-                            gpsStatus === 'server-error' ? 'bg-orange-500/10 text-orange-400 border-orange-500/20' :
-                            'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'
-                        }`}>
-                            <div className={`w-2 h-2 rounded-full ${gpsStatus === 'active' ? 'bg-green-500 animate-pulse' : gpsStatus.includes('error') ? 'bg-red-500' : 'bg-yellow-500 animate-ping'}`}></div>
-                            {gpsStatus === 'active' ? 'GPS Active' : gpsStatus === 'error' ? 'GPS Denied' : gpsStatus === 'server-error' ? 'Server Error' : 'Syncing...'}
-                        </div>
-                    </div>
+                            {/* GPS Desktop */}
+                            <div className="flex flex-col gap-1">
+                                <div className={`text-[11px] font-bold flex items-center gap-2 justify-center py-1.5 px-3 rounded-xl border backdrop-blur-md ${
+                                    gpsStatus === 'active' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
+                                    gpsStatus === 'error' ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' :
+                                    gpsStatus === 'server-error' ? 'bg-amber-500/10 text-amber-400 border-amber-500/20' :
+                                    'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'
+                                }`}>
+                                    <div className={`w-2 h-2 rounded-full ${gpsStatus === 'active' ? 'bg-emerald-400 animate-pulse' : gpsStatus.includes('error') ? 'bg-rose-400' : 'bg-yellow-400 animate-ping'}`}></div>
+                                    <span>{gpsStatus === 'active' ? 'GPS Synced' : gpsStatus === 'error' ? 'GPS Denied' : gpsStatus === 'server-error' ? 'GPS Server Err' : 'GPS Syncing...'}</span>
+                                </div>
+                            </div>
 
-                    <div className={`p-4 rounded-xl cursor-pointer transition-colors ${currentTheme === 'soft' ? 'hover:bg-slate-100' : 'hover:bg-white/5'}`} onClick={() => setIsProfileOpen(true)}>
-                        <div className="flex items-center gap-3">
-                            <div className="relative w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center text-sm font-bold text-white overflow-hidden shadow-md border-2 border-white/10 shrink-0">
+                            <div className="p-3 rounded-xl cursor-pointer bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 transition-all shadow-sm group" onClick={() => setIsProfileOpen(true)}>
+                                <div className="flex items-center gap-3">
+                                    <div className="relative w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-xs font-bold text-white overflow-hidden shadow-md shrink-0">
+                                        {user?.profilePicture ? (
+                                            <img 
+                                                src={user.profilePicture.startsWith('http') ? user.profilePicture : `${BASE_URL}${user.profilePicture.startsWith('/') ? '' : '/'}${user.profilePicture}`} 
+                                                alt={user?.username} 
+                                                className="w-full h-full object-cover absolute inset-0 z-10"
+                                                onError={(e) => { e.target.style.display='none'; }}
+                                            />
+                                        ) : null}
+                                        <span className="relative z-0">{user?.username?.substring(0, 2).toUpperCase()}</span>
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <p className="text-xs font-bold text-white truncate">{user?.fullName}</p>
+                                        <p className="text-[10px] text-slate-400 truncate">{user?.designation || 'Staff'}</p>
+                                    </div>
+                                    <Notifications />
+                                </div>
+                            </div>
+                            <button onClick={logout} className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold text-rose-300 hover:text-rose-200 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 rounded-xl transition-all shadow-sm">
+                                <LogOut size={14} /> <span>Sign Out</span>
+                            </button>
+                        </>
+                    ) : (
+                        <>
+                            <button
+                                onClick={() => setIsThemeModalOpen(true)}
+                                title="Theme Palette"
+                                className="w-10 h-10 flex items-center justify-center rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-indigo-400 hover:text-indigo-300 transition-all border border-white/10"
+                            >
+                                <Palette size={16} />
+                            </button>
+
+                            <div
+                                title={gpsStatus === 'active' ? 'GPS Synced' : gpsStatus === 'error' ? 'GPS Denied' : gpsStatus === 'server-error' ? 'GPS Server Err' : 'GPS Syncing...'}
+                                className={`w-10 h-10 flex items-center justify-center rounded-xl border ${
+                                    gpsStatus === 'active' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
+                                    gpsStatus.includes('error') ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' :
+                                    'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'
+                                }`}
+                            >
+                                <MapPin size={15} />
+                            </div>
+
+                            <div
+                                onClick={() => setIsProfileOpen(true)}
+                                title={`${user?.fullName || 'Profile'} (${user?.designation || 'Staff'})`}
+                                className="relative w-10 h-10 rounded-xl cursor-pointer bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-xs font-bold text-white overflow-hidden shadow-md border border-white/20"
+                            >
                                 {user?.profilePicture ? (
                                     <img 
                                         src={user.profilePicture.startsWith('http') ? user.profilePicture : `${BASE_URL}${user.profilePicture.startsWith('/') ? '' : '/'}${user.profilePicture}`} 
@@ -170,16 +280,16 @@ const EmployeeLayout = () => {
                                 ) : null}
                                 <span className="relative z-0">{user?.username?.substring(0, 2).toUpperCase()}</span>
                             </div>
-                            <div className="flex-1 min-w-0">
-                                <p className={`text-sm font-medium truncate ${themeParams.text}`}>{user?.fullName}</p>
-                                <p className="text-xs text-gray-400 truncate">{user?.designation}</p>
-                            </div>
-                            <Notifications />
-                        </div>
-                    </div>
-                    <button onClick={logout} className="w-full flex items-center justify-center gap-2 px-4 py-2 text-sm text-red-400 hover:bg-red-500/10 rounded-xl transition-colors">
-                        <LogOut className="w-4 h-4" /> Sign Out
-                    </button>
+
+                            <button
+                                onClick={logout}
+                                title="Sign Out"
+                                className="w-10 h-10 flex items-center justify-center text-rose-300 hover:text-rose-200 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 rounded-xl transition-all"
+                            >
+                                <LogOut size={16} />
+                            </button>
+                        </>
+                    )}
                 </div>
             </aside>
 
@@ -209,12 +319,16 @@ const EmployeeLayout = () => {
 
                     {/* Right: Status chips */}
                     <div className="flex items-center gap-2">
-                        <button onClick={() => setIsThemeModalOpen(true)} className="mobile-top-chip">
-                            <Palette size={14} className="text-gray-400" />
+                        <button 
+                            onClick={() => setIsThemeModalOpen(true)} 
+                            className="mobile-top-chip min-w-[44px] min-h-[44px] p-2"
+                            aria-label="Change theme"
+                        >
+                            <Palette size={16} className="text-gray-300" />
                         </button>
-                        <div className="mobile-top-chip">
-                            <div className={`w-1.5 h-1.5 rounded-full ${gpsStatus === 'active' ? 'bg-green-400' : gpsStatus === 'error' ? 'bg-red-400' : 'bg-yellow-400 animate-pulse'}`}></div>
-                            <span className="text-[10px] font-bold text-gray-400">{gpsStatus === 'active' ? 'GPS' : '...'}</span>
+                        <div className="mobile-top-chip min-h-[44px] px-3">
+                            <div className={`w-2 h-2 rounded-full ${gpsStatus === 'active' ? 'bg-green-400' : gpsStatus === 'error' ? 'bg-red-400' : 'bg-yellow-400 animate-pulse'}`}></div>
+                            <span className="text-[11px] font-bold text-gray-300">{gpsStatus === 'active' ? 'GPS' : '...'}</span>
                         </div>
                         <Notifications />
                     </div>
@@ -270,33 +384,37 @@ const EmployeeLayout = () => {
             </nav>
 
             {/* ═══════════════════════════════════════════
-                MOBILE "MORE" MENU — Slide-up Sheet
+                MOBILE "MORE" MENU — Glass Slide-up Sheet
             ═══════════════════════════════════════════ */}
             {isMobileMenuOpen && (
                 <div className="md:hidden fixed inset-0 z-[60]" onClick={() => setIsMobileMenuOpen(false)}>
                     {/* Backdrop */}
-                    <div className="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+                    <div className="absolute inset-0 bg-black/70 backdrop-blur-md"></div>
                     
                     {/* Sheet */}
                     <div 
-                        className="absolute bottom-0 left-0 right-0 bg-[#0c0c10] border-t border-white/10 rounded-t-3xl overflow-hidden animate-fade-in-up"
+                        className="absolute bottom-0 left-0 right-0 backdrop-blur-3xl bg-slate-950/90 border-t border-white/15 rounded-t-[2rem] overflow-hidden shadow-[0_-16px_40px_rgba(0,0,0,0.6)] animate-fade-in-up"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Handle Bar */}
                         <div className="flex justify-center pt-3 pb-1">
-                            <div className="w-10 h-1 bg-gray-700 rounded-full"></div>
+                            <div className="w-12 h-1 bg-white/20 rounded-full"></div>
                         </div>
 
                         {/* Header */}
-                        <div className="flex justify-between items-center px-5 py-3">
-                            <h3 className="text-base font-black text-white">More Options</h3>
-                            <button onClick={() => setIsMobileMenuOpen(false)} className="p-2 bg-white/5 rounded-xl text-gray-400 hover:text-white transition-colors">
+                        <div className="flex justify-between items-center px-6 py-3 border-b border-white/[0.08]">
+                            <h3 className="text-sm font-extrabold text-white tracking-wide uppercase">Quick Access</h3>
+                            <button 
+                                onClick={() => setIsMobileMenuOpen(false)} 
+                                className="w-11 h-11 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-xl text-slate-400 hover:text-white transition-colors border border-white/10"
+                                aria-label="Close menu"
+                            >
                                 <X size={18} />
                             </button>
                         </div>
 
                         {/* Menu Items */}
-                        <div className="px-4 pb-2 space-y-1.5">
+                        <div className="px-4 py-3 space-y-2">
                             {mobileMoreItems.map((item) => {
                                 const Icon = item.icon;
                                 const isActive = location.pathname === item.path;
@@ -305,14 +423,16 @@ const EmployeeLayout = () => {
                                         key={item.path}
                                         to={item.path}
                                         className={clsx(
-                                            "flex items-center gap-4 px-4 py-3.5 rounded-xl transition-all",
-                                            isActive ? "bg-indigo-500/15 text-indigo-400 border border-indigo-500/20" : "text-gray-400 hover:bg-white/5 border border-transparent"
+                                            "flex items-center gap-3.5 px-4 py-2.5 min-h-[44px] rounded-xl transition-all",
+                                            isActive 
+                                                ? "bg-gradient-to-r from-indigo-500/25 to-purple-500/10 text-white border border-indigo-400/30 shadow-[0_0_15px_rgba(99,102,241,0.25)]" 
+                                                : "text-slate-300 hover:bg-white/[0.05] border border-transparent hover:border-white/10"
                                         )}
                                     >
-                                        <div className={clsx("w-10 h-10 rounded-xl flex items-center justify-center", isActive ? "bg-indigo-500/20" : "bg-white/5")}>
+                                        <div className={clsx("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", isActive ? "bg-indigo-500 text-white shadow-md shadow-indigo-500/30" : "bg-white/[0.05] text-slate-400")}>
                                             <Icon size={18} />
                                         </div>
-                                        <span className="font-bold text-sm">{item.label}</span>
+                                        <span className="font-bold text-xs">{item.label}</span>
                                     </Link>
                                 );
                             })}
@@ -322,37 +442,39 @@ const EmployeeLayout = () => {
                                 <Link
                                     to="/employee/salary"
                                     className={clsx(
-                                        "flex items-center gap-4 px-4 py-3.5 rounded-xl transition-all",
-                                        location.pathname === '/employee/salary' ? "bg-indigo-500/15 text-indigo-400 border border-indigo-500/20" : "text-gray-400 hover:bg-white/5 border border-transparent"
+                                        "flex items-center gap-3.5 px-4 py-2.5 min-h-[44px] rounded-xl transition-all",
+                                        location.pathname === '/employee/salary' 
+                                            ? "bg-gradient-to-r from-indigo-500/25 to-purple-500/10 text-white border border-indigo-400/30 shadow-[0_0_15px_rgba(99,102,241,0.25)]" 
+                                            : "text-slate-300 hover:bg-white/[0.05] border border-transparent hover:border-white/10"
                                     )}
                                 >
-                                    <div className={clsx("w-10 h-10 rounded-xl flex items-center justify-center", location.pathname === '/employee/salary' ? "bg-indigo-500/20" : "bg-white/5")}>
+                                    <div className={clsx("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", location.pathname === '/employee/salary' ? "bg-indigo-500 text-white shadow-md shadow-indigo-500/30" : "bg-white/[0.05] text-slate-400")}>
                                         <IndianRupee size={18} />
                                     </div>
-                                    <span className="font-bold text-sm">My Salary</span>
+                                    <span className="font-bold text-xs">My Salary</span>
                                 </Link>
                             )}
                         </div>
 
                         {/* Actions */}
-                        <div className="px-4 pb-4 pt-2 space-y-2 border-t border-white/5 mt-2">
+                        <div className="px-4 pb-5 pt-2 space-y-2 border-t border-white/[0.08] mt-1">
                             <button
                                 onClick={() => { setIsThemeModalOpen(true); setIsMobileMenuOpen(false); }}
-                                className="w-full flex items-center gap-4 px-4 py-3.5 rounded-xl text-gray-400 hover:bg-white/5 transition-all"
+                                className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[44px] rounded-xl text-slate-300 hover:text-white bg-white/[0.03] hover:bg-white/[0.07] border border-white/10 transition-all text-xs font-semibold"
                             >
-                                <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center">
-                                    <Palette size={18} />
+                                <div className="w-8 h-8 rounded-lg bg-white/[0.05] flex items-center justify-center text-indigo-400 shrink-0">
+                                    <Palette size={16} />
                                 </div>
-                                <span className="font-bold text-sm">Change Theme</span>
+                                <span>Change Theme</span>
                             </button>
                             <button
                                 onClick={logout}
-                                className="w-full flex items-center gap-4 px-4 py-3.5 rounded-xl text-red-400 hover:bg-red-500/10 transition-all"
+                                className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[44px] rounded-xl text-rose-300 hover:text-rose-200 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 transition-all text-xs font-semibold"
                             >
-                                <div className="w-10 h-10 rounded-xl bg-red-500/10 flex items-center justify-center">
-                                    <LogOut size={18} />
+                                <div className="w-8 h-8 rounded-lg bg-rose-500/20 flex items-center justify-center text-rose-400 shrink-0">
+                                    <LogOut size={16} />
                                 </div>
-                                <span className="font-bold text-sm">Sign Out</span>
+                                <span>Sign Out</span>
                             </button>
                         </div>
 
@@ -363,10 +485,10 @@ const EmployeeLayout = () => {
             )}
 
             {/* ═══════════════════════════════════════════
-                MAIN CONTENT
+                MAIN CONTENT (BOUNDED & RESPONSIVE)
             ═══════════════════════════════════════════ */}
-            <main className="flex-1 overflow-y-auto pb-20 md:pb-4 pt-16 md:pt-4 px-0 md:p-4">
-                <div className="min-h-full animate-fade-in-up transition-colors duration-500">
+            <main className="flex-1 min-w-0 overflow-y-auto pb-24 md:pb-6 pt-16 md:pt-6 px-3 sm:px-4 md:px-6">
+                <div className="min-h-full max-w-7xl mx-auto animate-fade-in-up transition-colors duration-500">
                     <Outlet context={{ currentTheme }} />
                 </div>
             </main>

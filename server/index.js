@@ -2,6 +2,14 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const dotenv = require('dotenv');
+const dns = require('dns');
+
+// Fix for querySrv ECONNREFUSED with MongoDB Atlas on some ISPs / local DNS
+try {
+    dns.setServers(['8.8.8.8', '8.8.4.4']);
+} catch (e) {
+    console.error('DNS setup error:', e);
+}
 
 dotenv.config();
 
@@ -34,6 +42,8 @@ app.use('/api/credentials', require('./routes/credentials'));
 app.use('/api/vendors', require('./routes/vendors'));
 app.use('/api/prices', require('./routes/prices'));
 app.use('/api/holidays', require('./routes/holidays'));
+app.use('/api/material-source', require('./routes/materialSource'));
+app.use('/api/quotations', require('./routes/quotations'));
 app.get('/', (req, res) => {
     res.send('SP IT Management API Running');
 });

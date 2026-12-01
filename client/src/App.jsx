@@ -29,6 +29,7 @@ import EmployeePasswordManager from './pages/employee/PasswordManager';
 
 import EmployeeResources from './pages/employee/Resources';
 import MySalary from './pages/employee/MySalary';
+import Quotations from './pages/shared/Quotations';
 
 const ProtectedRoute = ({ children, allowedRole }) => {
   const { user, loading, isAuthenticated } = useAuth();
@@ -75,6 +76,7 @@ const AppRoutes = () => {
         <Route path="live-tracking" element={<AdminLiveTracking />} />
         <Route path="payroll" element={<Payroll />} />
         <Route path="password-manager" element={<PasswordManager />} />
+        <Route path="quotations" element={<Quotations />} />
       </Route>
 
       {/* Employee Routes */}
@@ -88,6 +90,7 @@ const AppRoutes = () => {
         <Route path="tasks" element={<EmployeeTasks />} />
         <Route path="tasks/:id" element={<TaskDetails />} />
         <Route path="work-log" element={<EmployeeWorkLog />} />
+        <Route path="quotations" element={<Quotations />} />
         <Route path="password-manager" element={<EmployeePasswordManager />} />
         <Route path="resources" element={
           user?.permissions?.canAccessResources ? <EmployeeResources /> : <Navigate to="/employee" replace />
