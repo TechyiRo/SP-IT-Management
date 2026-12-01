@@ -4,7 +4,8 @@ import {
     Calendar, Search, MapPin, Clock, UserCheck, CheckCircle, 
     XCircle, AlertCircle, Edit, Briefcase, Sun, Umbrella, 
     RefreshCw, Filter, CalendarDays, Plus, Trash2, 
-    Info, TrendingUp, Users, ChevronRight, Activity, Zap
+    Info, TrendingUp, Users, ChevronRight, Activity, Zap,
+    ShieldCheck, ExternalLink, Navigation, Flag
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -13,7 +14,9 @@ const AdminAttendance = () => {
     const [attendance, setAttendance] = useState([]);
     const [users, setUsers] = useState([]);
     const [holidays, setHolidays] = useState([]);
+    const [zones, setZones] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [zoneForm, setZoneForm] = useState({ name: '', address: '', latitude: '', longitude: '', radiusMeters: 200, strictMode: false });
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedUser, setSelectedUser] = useState('all');
     const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
@@ -45,20 +48,75 @@ const AdminAttendance = () => {
     const fetchAllData = async () => {
         setLoading(true);
         try {
-            const [attendanceRes, usersRes, holidaysRes] = await Promise.all([
+            const [attendanceRes, usersRes, holidaysRes, zonesRes] = await Promise.all([
                 api.get('/api/attendance'),
                 api.get('/api/users'),
-                api.get('/api/holidays')
+                api.get('/api/holidays'),
+                api.get('/api/attendance/geofence').catch(() => ({ data: [] }))
             ]);
             
             setAttendance(attendanceRes.data);
             processPendingRequests(attendanceRes.data);
             setUsers(usersRes.data.filter(u => u.role === 'employee'));
             setHolidays(holidaysRes.data);
+            setZones(zonesRes.data || []);
         } catch (err) {
             console.error('Error fetching data:', err);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleVerifyLocation = async (id, status) => {
+        try {
+            await api.put(`/api/attendance/${id}/verify-location`, { status });
+            fetchAllData();
+        } catch (err) {
+            alert('Location verification update failed');
+        }
+    };
+
+    const handleAddZone = async (e) => {
+        e.preventDefault();
+        try {
+            await api.post('/api/attendance/geofence', zoneForm);
+            setZoneForm({ name: '', address: '', latitude: '', longitude: '', radiusMeters: 200, strictMode: false });
+            fetchAllData();
+        } catch (err) {
+            alert(err.response?.data?.msg || 'Failed to add office location zone');
+        }
+    };
+
+    const handleUseCurrentGpsForZone = () => {
+        if (!navigator.geolocation) return alert('Geolocation not supported');
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                setZoneForm(prev => ({
+                    ...prev,
+                    latitude: pos.coords.latitude.toFixed(6),
+                    longitude: pos.coords.longitude.toFixed(6)
+                }));
+            },
+            () => alert('Unable to get current GPS location')
+        );
+    };
+
+    const handleToggleZoneStrict = async (z) => {
+        try {
+            await api.put(`/api/attendance/geofence/${z._id}`, { strictMode: !z.strictMode });
+            fetchAllData();
+        } catch (err) {
+            alert('Failed to update zone');
+        }
+    };
+
+    const handleDeleteZone = async (id) => {
+        if (!window.confirm('Delete this allowed location zone?')) return;
+        try {
+            await api.delete(`/api/attendance/geofence/${id}`);
+            fetchAllData();
+        } catch (err) {
+            alert('Failed to delete zone');
         }
     };
 
@@ -234,7 +292,8 @@ const AdminAttendance = () => {
             {/* Navigation Nexus */}
             <div className="glass-card p-0 flex flex-wrap border-white/5 bg-black/20 overflow-hidden">
                 <TabButton id="approvals" label="Pending Signal" icon={TrendingUp} count={pendingRequests.length} />
-                <TabButton id="roster" label="Roster Grid" icon={Briefcase} />
+                <TabButton id="roster" label="Roster & Locations" icon={Briefcase} />
+                <TabButton id="zones" label="Office Zones" icon={MapPin} count={zones.length} />
                 <TabButton id="holidays" label="Holiday Logic" icon={Umbrella} />
             </div>
 
@@ -410,84 +469,270 @@ const AdminAttendance = () => {
                         <div className="glass-card overflow-hidden border-white/5 bg-black/30 shadow-2xl">
                             <div className="overflow-x-auto custom-scrollbar">
                                 <table className="w-full text-left">
-                                    <thead className="bg-white/[0.02] border-b border-white/5 text-[9px] uppercase font-black text-slate-600 tracking-[0.4em]">
+                                    <thead className="bg-white/[0.02] border-b border-white/5 text-[9px] uppercase font-black text-slate-500 tracking-[0.25em]">
                                         <tr>
-                                            <th className="p-8">Personnel Entity</th>
-                                            <th className="p-8">Timeline</th>
-                                            <th className="p-8">Check-In Signal</th>
-                                            <th className="p-8">Check-Out Signal</th>
-                                            <th className="p-8">Total Uptime</th>
-                                            <th className="p-8">Status Registry</th>
-                                            <th className="p-8 text-right">Overrides</th>
+                                            <th className="p-5">Personnel</th>
+                                            <th className="p-5">Date</th>
+                                            <th className="p-5">Check-In / Out</th>
+                                            <th className="p-5">Working Time</th>
+                                            <th className="p-5">Saved Check-In / Out Location</th>
+                                            <th className="p-5">Location Verify & Status</th>
+                                            <th className="p-5 text-right">Actions</th>
                                         </tr>
                                     </thead>
-                                    <tbody className="divide-y divide-white/[0.02]">
+                                    <tbody className="divide-y divide-white/[0.04]">
                                         {filteredAttendance.length === 0 ? (
-                                            <tr><td colSpan="7" className="p-32 text-center text-slate-700 font-black uppercase tracking-widest">No encrypted data logs found</td></tr>
+                                            <tr><td colSpan="7" className="p-24 text-center text-slate-600 font-black uppercase tracking-widest">No attendance logs found</td></tr>
                                         ) : (
-                                            filteredAttendance.map(record => (
+                                            filteredAttendance.map(record => {
+                                                const inLoc = record.checkIn?.location;
+                                                const outLoc = record.checkOut?.location;
+                                                const inMap = inLoc?.mapUrl || record.location;
+                                                const outMap = outLoc?.mapUrl;
+                                                const vStatus = record.locationVerification?.status || 'Unverified';
+                                                const secs = record.durationSeconds || ((record.duration || 0) * 60);
+                                                const h = Math.floor(secs / 3600);
+                                                const m = Math.floor((secs % 3600) / 60);
+                                                const s = secs % 60;
+
+                                                return (
                                                 <tr key={record._id} className="hover:bg-white/[0.03] transition-all group backdrop-blur-sm">
-                                                    <td className="p-8">
-                                                        <div className="flex items-center gap-5">
-                                                            <div className="w-12 h-12 bg-gradient-to-br from-indigo-500 to-purple-600 p-[1px] rounded-2xl flex-shrink-0 group-hover:rotate-6 transition-all duration-500 overflow-hidden shadow-xl shadow-indigo-500/10">
+                                                    <td className="p-5">
+                                                        <div className="flex items-center gap-3.5">
+                                                            <div className="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 p-[1px] rounded-xl flex-shrink-0 overflow-hidden shadow-lg">
                                                                 {record.employee?.profilePicture ? (
                                                                     <img
                                                                         src={record.employee.profilePicture.startsWith('http') ? record.employee.profilePicture : `${BASE_URL}${record.employee.profilePicture.startsWith('/') ? '' : '/'}${record.employee.profilePicture}`}
                                                                         alt={record.employee.fullName}
-                                                                        className="w-full h-full object-cover rounded-[1.1rem]"
+                                                                        className="w-full h-full object-cover rounded-[0.7rem]"
                                                                     />
                                                                 ) : (
-                                                                    <div className="w-full h-full bg-slate-900 rounded-[1.1rem] flex items-center justify-center text-sm font-black text-white italic">
+                                                                    <div className="w-full h-full bg-slate-900 rounded-[0.7rem] flex items-center justify-center text-xs font-black text-white">
                                                                         {record.employee?.fullName?.charAt(0)}
                                                                     </div>
                                                                 )}
                                                             </div>
                                                             <div>
-                                                                <div className="text-white text-sm font-black tracking-tight">{record.employee?.fullName || 'Ghost Protocol'}</div>
-                                                                <div className="text-[10px] text-slate-600 uppercase font-bold tracking-widest mt-1.5">{record.employee?.employeeId}</div>
+                                                                <div className="text-white text-sm font-black tracking-tight">{record.employee?.fullName || 'Employee'}</div>
+                                                                <div className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">{record.employee?.employeeId}</div>
                                                             </div>
                                                         </div>
                                                     </td>
-                                                    <td className="p-8">
+                                                    <td className="p-5">
                                                         <div className="text-white font-mono text-xs">{formatDate(record.date)}</div>
                                                     </td>
-                                                    <td className="p-8">
-                                                        <div className={`font-mono text-sm ${record.checkIn?.time ? "text-indigo-400 font-bold" : "text-slate-800"}`}>
-                                                            {record.checkIn?.time ? formatTime(record.checkIn.time) : '--:--:--'}
+                                                    <td className="p-5 space-y-1 font-mono text-xs">
+                                                        <div className={record.checkIn?.time ? "text-emerald-400 font-bold" : "text-slate-700"}>
+                                                            IN: {record.checkIn?.time ? new Date(record.checkIn.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) : '--:--:--'}
+                                                        </div>
+                                                        <div className={record.checkOut?.time ? "text-rose-400 font-bold" : "text-slate-700"}>
+                                                            OUT: {record.checkOut?.time ? new Date(record.checkOut.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true }) : '--:--:--'}
                                                         </div>
                                                     </td>
-                                                    <td className="p-8">
-                                                        <div className={`font-mono text-sm ${record.checkOut?.time ? "text-fuchsia-400 font-bold" : "text-slate-800"}`}>
-                                                            {record.checkOut?.time ? formatTime(record.checkOut.time) : '--:--:--'}
-                                                        </div>
-                                                    </td>
-                                                    <td className="p-8">
-                                                        {record.duration ? (
-                                                            <div className="inline-flex items-center gap-2 text-cyan-400 font-mono text-xs bg-cyan-500/5 px-4 py-2 rounded-2xl border border-cyan-500/10 shadow-lg shadow-cyan-500/5">
-                                                                <Zap size={10} className="fill-current" />
-                                                                {Math.floor(record.duration / 60)}H {record.duration % 60}M
+                                                    <td className="p-5">
+                                                        {secs > 0 ? (
+                                                            <div className="inline-flex items-center gap-1.5 text-cyan-300 font-mono text-xs bg-cyan-500/10 px-3 py-1.5 rounded-xl border border-cyan-500/20">
+                                                                <Zap size={11} className="fill-current" />
+                                                                {h}h {String(m).padStart(2, '0')}m {String(s).padStart(2, '0')}s
                                                             </div>
                                                         ) : (
-                                                            <span className="text-slate-800 font-black">∅ NULL</span>
+                                                            <span className="text-slate-700 font-mono text-xs">--</span>
                                                         )}
                                                     </td>
-                                                    <td className="p-8">
-                                                        <StatusBadge status={record.status} />
+                                                    <td className="p-5 max-w-[260px] space-y-1.5">
+                                                        {inMap ? (
+                                                            <div className="text-[11px]">
+                                                                <a href={inMap} target="_blank" rel="noreferrer" className="text-cyan-400 hover:underline font-bold inline-flex items-center gap-1">
+                                                                    <MapPin size={12} /> In Pin <ExternalLink size={10} />
+                                                                </a>
+                                                                {inLoc?.address && (
+                                                                    <p className="text-slate-400 text-[10px] truncate" title={inLoc.address}>{inLoc.address}</p>
+                                                                )}
+                                                                {inLoc?.zoneName && (
+                                                                    <span className="text-[9px] text-indigo-300 font-mono">
+                                                                        {inLoc.zoneName} ({inLoc.distanceMeters ?? 0}m)
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <span className="text-[10px] text-slate-600 italic">No In GPS</span>
+                                                        )}
+                                                        {outMap && (
+                                                            <div className="text-[11px]">
+                                                                <a href={outMap} target="_blank" rel="noreferrer" className="text-purple-400 hover:underline font-bold inline-flex items-center gap-1">
+                                                                    <MapPin size={12} /> Out Pin <ExternalLink size={10} />
+                                                                </a>
+                                                            </div>
+                                                        )}
                                                     </td>
-                                                    <td className="p-8 text-right">
+                                                    <td className="p-5 space-y-2">
+                                                        <StatusBadge status={record.status} />
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                            <span className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase border ${
+                                                                vStatus === 'Admin Verified' || vStatus === 'GPS Verified'
+                                                                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                                                                    : vStatus === 'Flagged'
+                                                                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                                                    : 'bg-slate-500/10 text-slate-400 border-white/10'
+                                                            }`}>
+                                                                {vStatus}
+                                                            </span>
+                                                            {vStatus !== 'Admin Verified' && (
+                                                                <button
+                                                                    onClick={() => handleVerifyLocation(record._id, 'Admin Verified')}
+                                                                    className="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 text-[9px] font-bold"
+                                                                    title="Mark location verified for payroll"
+                                                                >
+                                                                    ✓ Verify
+                                                                </button>
+                                                            )}
+                                                            {vStatus !== 'Flagged' && (
+                                                                <button
+                                                                    onClick={() => handleVerifyLocation(record._id, 'Flagged')}
+                                                                    className="px-2 py-0.5 rounded bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 text-[9px] font-bold"
+                                                                    title="Flag location issue"
+                                                                >
+                                                                    Flag
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    </td>
+                                                    <td className="p-5 text-right">
                                                         <button 
                                                             onClick={() => openEditModal(record)} 
-                                                            className="p-4 bg-white/5 hover:bg-indigo-500/20 rounded-2xl text-slate-500 hover:text-indigo-400 transition-all border border-white/5 hover:border-indigo-500/30 active:scale-95 shadow-xl"
+                                                            className="p-3 bg-white/5 hover:bg-indigo-500/20 rounded-xl text-slate-400 hover:text-indigo-300 transition-all border border-white/5"
+                                                            title="Edit Record"
                                                         >
-                                                            <Edit size={16} />
+                                                            <Edit size={15} />
                                                         </button>
                                                     </td>
                                                 </tr>
-                                            ))
+                                            );})
                                         )}
                                     </tbody>
                                 </table>
                             </div>
+                        </div>
+                    </motion.div>
+                )}
+
+                {/* Tab: OFFICE ZONES / GEOFENCE */}
+                {activeTab === 'zones' && (
+                    <motion.div
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="grid grid-cols-1 lg:grid-cols-12 gap-6"
+                    >
+                        <div className="lg:col-span-5 glass-card p-6 border border-white/10 space-y-4">
+                            <h3 className="text-lg font-black text-white flex items-center gap-2">
+                                <MapPin size={18} className="text-cyan-400" /> Add Office / Approved Site Zone
+                            </h3>
+                            <p className="text-xs text-slate-400 leading-relaxed">
+                                Any valid live GPS check-in auto-approves by default and records distance to these zones. Turn on <strong>Strict Geofence</strong> on any zone to require employees to be physically inside its radius for instant check-in.
+                            </p>
+                            <form onSubmit={handleAddZone} className="space-y-3">
+                                <input
+                                    required
+                                    type="text"
+                                    placeholder="Zone Name (e.g. SP IT Head Office)"
+                                    value={zoneForm.name}
+                                    onChange={e => setZoneForm({ ...zoneForm, name: e.target.value })}
+                                    className="glass-input w-full p-3 text-xs"
+                                />
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    <input
+                                        required
+                                        type="number"
+                                        step="any"
+                                        placeholder="Latitude"
+                                        value={zoneForm.latitude}
+                                        onChange={e => setZoneForm({ ...zoneForm, latitude: e.target.value })}
+                                        className="glass-input w-full p-3 text-xs font-mono"
+                                    />
+                                    <input
+                                        required
+                                        type="number"
+                                        step="any"
+                                        placeholder="Longitude"
+                                        value={zoneForm.longitude}
+                                        onChange={e => setZoneForm({ ...zoneForm, longitude: e.target.value })}
+                                        className="glass-input w-full p-3 text-xs font-mono"
+                                    />
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleUseCurrentGpsForZone}
+                                    className="w-full py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-bold flex items-center justify-center gap-2"
+                                >
+                                    <Navigation size={14} /> Use My Current GPS Coordinates
+                                </button>
+                                <div className="grid grid-cols-2 gap-2.5 items-center">
+                                    <div>
+                                        <label className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Radius (Meters)</label>
+                                        <input
+                                            type="number"
+                                            min="20"
+                                            value={zoneForm.radiusMeters}
+                                            onChange={e => setZoneForm({ ...zoneForm, radiusMeters: Number(e.target.value) })}
+                                            className="glass-input w-full p-2.5 text-xs font-mono"
+                                        />
+                                    </div>
+                                    <label className="flex items-center gap-2 text-xs font-bold text-slate-300 pt-4 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={zoneForm.strictMode}
+                                            onChange={e => setZoneForm({ ...zoneForm, strictMode: e.target.checked })}
+                                            className="w-4 h-4 accent-indigo-500"
+                                        />
+                                        Strict Geofence
+                                    </label>
+                                </div>
+                                <button type="submit" className="glass-button w-full py-3 text-xs font-black uppercase">
+                                    Save Location Zone
+                                </button>
+                            </form>
+                        </div>
+
+                        <div className="lg:col-span-7 space-y-4">
+                            {zones.length === 0 ? (
+                                <div className="glass-card p-12 text-center border border-dashed border-white/10 text-xs text-slate-400">
+                                    No office/site zones configured yet. Live GPS check-ins from any valid GPS coordinate are auto-approved and permanently saved.
+                                </div>
+                            ) : (
+                                zones.map(z => (
+                                    <div key={z._id} className="glass-card p-5 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                        <div className="space-y-1">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <h4 className="text-base font-black text-white">{z.name}</h4>
+                                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                                    z.strictMode
+                                                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                                }`}>
+                                                    {z.strictMode ? 'Strict Geofence' : 'Open GPS + Distance Log'}
+                                                </span>
+                                            </div>
+                                            <p className="text-xs font-mono text-slate-400">
+                                                {z.latitude}, {z.longitude} • Radius: {z.radiusMeters}m
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <button
+                                                onClick={() => handleToggleZoneStrict(z)}
+                                                className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200"
+                                            >
+                                                {z.strictMode ? 'Set Open GPS' : 'Set Strict'}
+                                            </button>
+                                            <button
+                                                onClick={() => handleDeleteZone(z._id)}
+                                                className="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400"
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
                         </div>
                     </motion.div>
                 )}

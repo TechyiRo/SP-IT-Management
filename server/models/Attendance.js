@@ -1,29 +1,43 @@
 const mongoose = require('mongoose');
 
+const LocationSnapshotSchema = new mongoose.Schema({
+    latitude: { type: Number },
+    longitude: { type: Number },
+    accuracy: { type: Number },
+    address: { type: String, default: '' },
+    mapUrl: { type: String, default: '' },
+    zoneName: { type: String, default: '' },
+    distanceMeters: { type: Number },
+    isValidLocation: { type: Boolean, default: false },
+    capturedAt: { type: Date }
+}, { _id: false });
+
 const AttendanceSchema = new mongoose.Schema({
     employee: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     date: { type: Date, required: true }, // Normalized to midnight
 
-    // Check-In Request
+    // Check-In Request / Record
     checkIn: {
         time: { type: Date },
         status: {
             type: String,
-            enum: ['Pending', 'Approved', 'Rejected'],
-            // default: 'Pending' - Removed to prevent auto-request
+            enum: ['Pending', 'Approved', 'Rejected']
         },
-        remarks: { type: String } // Employee remark
+        remarks: { type: String },
+        location: LocationSnapshotSchema,
+        isAutoApproved: { type: Boolean, default: false }
     },
 
-    // Check-Out Request
+    // Check-Out Request / Record
     checkOut: {
         time: { type: Date },
         status: {
             type: String,
-            enum: ['Pending', 'Approved', 'Rejected'],
-            // default: 'Pending' - Removed to prevent auto-request
+            enum: ['Pending', 'Approved', 'Rejected']
         },
-        remarks: { type: String }
+        remarks: { type: String },
+        location: LocationSnapshotSchema,
+        isAutoApproved: { type: Boolean, default: false }
     },
 
     // Half-Day Request
@@ -53,7 +67,7 @@ const AttendanceSchema = new mongoose.Schema({
 
     // Overall Status for the day
     status: {
-        type: String, // 'Present', 'Absent', 'Half Day', 'On Leave', 'Pending...'
+        type: String,
         enum: [
             'Present', 'Absent', 'Half Day', 'On Leave', 'Full Day',
             'Pending Check-In', 'Pending Check-Out', 'Pending Half-Day', 'Pending Leave',
@@ -75,20 +89,30 @@ const AttendanceSchema = new mongoose.Schema({
         }
     },
 
-    duration: { type: Number, default: 0 }, // In minutes
-    location: { type: String }, // Captured at Check-In
+    duration: { type: Number, default: 0 }, // In minutes (for payroll calculation)
+    durationSeconds: { type: Number, default: 0 }, // Exact elapsed seconds
+    location: { type: String }, // Legacy Google Maps URL captured at Check-In
 
-    adminRemarks: { type: String }, // Admin feedback
+    // Permanent Location Verification Status for Admin Payroll Verification
+    locationVerification: {
+        status: {
+            type: String,
+            enum: ['GPS Verified', 'Admin Verified', 'Flagged', 'Unverified'],
+            default: 'Unverified'
+        },
+        verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        verifiedAt: { type: Date },
+        note: { type: String, default: '' }
+    },
+
+    adminRemarks: { type: String },
     actionLog: [{
-        action: String, // e.g., "Approved Check-In"
+        action: String,
         admin: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
         timestamp: { type: Date, default: Date.now }
     }]
 }, { timestamps: true });
 
-// Compound index to ensure one record per employee per day? 
-// Or handle in logic. Uniqueness might be tricky if they check in multiple times? 
-// Usually one attendance record per day per employee.
 AttendanceSchema.index({ employee: 1, date: 1 }, { unique: true });
 
 module.exports = mongoose.model('Attendance', AttendanceSchema);

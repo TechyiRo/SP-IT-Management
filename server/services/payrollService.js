@@ -105,10 +105,15 @@ const calculatePayrollData = async (userId, month, year) => {
         }
 
         breakdown.push({
+            attendanceId: record?._id,
             date: currentDate,
             status: status,
             checkIn: record?.checkIn?.time,
             checkOut: record?.checkOut?.time,
+            checkInLocation: record?.checkIn?.location || (record?.location ? { mapUrl: record.location, address: 'GPS Pin' } : null),
+            checkOutLocation: record?.checkOut?.location || null,
+            locationVerification: record?.locationVerification || { status: 'Unverified' },
+            durationSeconds: record?.durationSeconds || ((record?.duration || 0) * 60),
             hours: Math.round(hoursWorked * 100) / 100,
             dailyPay: Math.round(dailyEarned),
             cutAmount: Math.round(cutAmount),

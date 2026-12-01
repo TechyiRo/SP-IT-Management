@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { IndianRupee, Calculator, Download, Calendar, Search, TrendingUp, Users, Clock, Eye, X, CheckCircle, Save, AlertCircle, CheckCircle2, MoreVertical, RefreshCcw, ArrowRight } from 'lucide-react';
+import { IndianRupee, Calculator, Download, Calendar, Search, TrendingUp, Users, Clock, Eye, X, CheckCircle, Save, AlertCircle, CheckCircle2, MoreVertical, RefreshCcw, ArrowRight, MapPin, ExternalLink, ShieldCheck } from 'lucide-react';
 import api from '../../api/axios';
 import Modal from '../../components/ui/Modal';
 
@@ -124,6 +124,26 @@ const Payroll = () => {
         } catch (err) {
             console.error('Error fetching breakdown:', err);
             setBreakdownLoading(false);
+        }
+    };
+
+    const handleVerifyBreakdownLocation = async (attendanceId, status) => {
+        if (!attendanceId) return;
+        try {
+            await api.put(`/api/attendance/${attendanceId}/verify-location`, { status });
+            setBreakdownData(prev => {
+                if (!prev) return prev;
+                return {
+                    ...prev,
+                    breakdown: prev.breakdown.map(d =>
+                        d.attendanceId === attendanceId
+                            ? { ...d, locationVerification: { ...(d.locationVerification || {}), status } }
+                            : d
+                    )
+                };
+            });
+        } catch (err) {
+            alert('Failed to verify location');
         }
     };
 
@@ -459,25 +479,28 @@ const Payroll = () => {
                                             <table className="w-full text-left text-sm">
                                                 <thead className="bg-white/5 border-b border-white/10 uppercase text-[10px] font-black text-gray-500 tracking-[0.2em]">
                                                     <tr>
-                                                        <th className="p-5">Date / Weekday</th>
-                                                        <th className="p-5">Status</th>
-                                                        <th className="p-5">Check In / Out</th>
-                                                        <th className="p-5">Dur.</th>
-                                                        <th className="p-5 text-right">Lost Amount</th>
-                                                        <th className="p-5 text-right">OT Earn</th>
-                                                        <th className="p-5 text-right">Net Earn</th>
+                                                        <th className="p-4">Date / Weekday</th>
+                                                        <th className="p-4">Status</th>
+                                                        <th className="p-4">Check In / Out</th>
+                                                        <th className="p-4">Location Verification</th>
+                                                        <th className="p-4">Dur.</th>
+                                                        <th className="p-4 text-right">Lost Amount</th>
+                                                        <th className="p-4 text-right">OT Earn</th>
+                                                        <th className="p-4 text-right">Net Earn</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-white/5 font-bold">
-                                                    {breakdownData.breakdown.map((day, idx) => (
+                                                    {breakdownData.breakdown.map((day, idx) => {
+                                                        const vStatus = day.locationVerification?.status || 'Unverified';
+                                                        return (
                                                         <tr key={idx} className="hover:bg-white/5 transition-colors group">
-                                                            <td className="p-5">
+                                                            <td className="p-4">
                                                                 <div className="text-white font-black">{new Date(day.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}</div>
                                                                 <div className="text-[10px] text-gray-500 uppercase">{new Date(day.date).toLocaleDateString('en-GB', { weekday: 'long' })}</div>
                                                             </td>
-                                                            <td className="p-5">
-                                                                <span className={`px-4 py-1 rounded-lg text-[9px] uppercase font-black border tracking-widest ${
-                                                                    day.status === 'Present' || day.status === 'Checked-Out' || day.status === 'Over Work' ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' :
+                                                            <td className="p-4">
+                                                                <span className={`px-3 py-1 rounded-lg text-[9px] uppercase font-black border tracking-widest ${
+                                                                    day.status === 'Present' || day.status === 'Checked-Out' || day.status === 'Over Work' || day.status === 'Full Day' ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20' :
                                                                     day.status === 'Absent' || day.status === 'Forgot Check-Out' ? 'bg-red-500/10 text-red-400 border-red-500/20' :
                                                                     day.status === 'Holiday' ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' :
                                                                     'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'
@@ -485,31 +508,71 @@ const Payroll = () => {
                                                                     {day.status}
                                                                 </span>
                                                             </td>
-                                                            <td className="p-5 text-gray-400 text-xs">
+                                                            <td className="p-4 text-gray-400 text-xs">
                                                                 {day.checkIn ? (
-                                                                    <div className="flex items-center gap-2">
-                                                                        <span className="text-emerald-500 opacity-60">IN</span> {new Date(day.checkIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                                    <div className="flex items-center gap-2 font-mono">
+                                                                        <span className="text-emerald-500 opacity-70">IN</span> {new Date(day.checkIn).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
                                                                         <span className="text-slate-600 mx-1">|</span>
-                                                                        <span className="text-red-500 opacity-60">OUT</span> {day.checkOut ? new Date(day.checkOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--'}
+                                                                        <span className="text-red-500 opacity-70">OUT</span> {day.checkOut ? new Date(day.checkOut).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--'}
                                                                     </div>
                                                                 ) : <span className="opacity-20 flex items-center justify-center"><MoreVertical className="w-4 h-4 rotate-90" /></span>}
                                                             </td>
-                                                            <td className="p-5">
-                                                                <div className={day.hours > 0 ? "text-white" : "text-gray-600 opacity-30"}>
-                                                                    {day.hours > 0 ? day.hours + 'H' : '--'}
+                                                            <td className="p-4 text-xs space-y-1">
+                                                                {day.checkInLocation?.mapUrl ? (
+                                                                    <div className="flex flex-col gap-1">
+                                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                                            <a href={day.checkInLocation.mapUrl} target="_blank" rel="noreferrer" className="text-cyan-400 hover:underline inline-flex items-center gap-1 text-[11px]">
+                                                                                <MapPin size={11} /> In Map <ExternalLink size={10} />
+                                                                            </a>
+                                                                            {day.checkOutLocation?.mapUrl && (
+                                                                                <a href={day.checkOutLocation.mapUrl} target="_blank" rel="noreferrer" className="text-purple-400 hover:underline inline-flex items-center gap-1 text-[11px]">
+                                                                                    <MapPin size={11} /> Out Map <ExternalLink size={10} />
+                                                                                </a>
+                                                                            )}
+                                                                        </div>
+                                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                                            <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase border ${
+                                                                                vStatus === 'Admin Verified' || vStatus === 'GPS Verified'
+                                                                                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/25'
+                                                                                    : vStatus === 'Flagged'
+                                                                                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+                                                                                    : 'bg-slate-500/10 text-slate-400 border-white/10'
+                                                                            }`}>
+                                                                                {vStatus}
+                                                                            </span>
+                                                                            {day.attendanceId && vStatus !== 'Admin Verified' && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => handleVerifyBreakdownLocation(day.attendanceId, 'Admin Verified')}
+                                                                                    className="px-2 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-300 text-[9px]"
+                                                                                >
+                                                                                    ✓ Verify
+                                                                                </button>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                ) : (
+                                                                    <span className="text-[10px] text-gray-600">—</span>
+                                                                )}
+                                                            </td>
+                                                            <td className="p-4">
+                                                                <div className={day.hours > 0 ? "text-white font-mono text-xs" : "text-gray-600 opacity-30"}>
+                                                                    {day.durationSeconds > 0
+                                                                        ? `${Math.floor(day.durationSeconds / 3600)}h ${Math.floor((day.durationSeconds % 3600) / 60)}m ${day.durationSeconds % 60}s`
+                                                                        : (day.hours > 0 ? day.hours + 'H' : '--')}
                                                                 </div>
                                                             </td>
-                                                            <td className="p-5 text-right font-black text-red-500">
+                                                            <td className="p-4 text-right font-black text-red-500">
                                                                 {day.cutAmount > 0 ? `-₹${day.cutAmount}` : ''}
                                                             </td>
-                                                            <td className="p-5 text-right font-black text-purple-400">
+                                                            <td className="p-4 text-right font-black text-purple-400">
                                                                 {day.overtimePay > 0 ? `+₹${day.overtimePay}` : ''}
                                                             </td>
-                                                            <td className="p-5 text-right font-black text-emerald-400 text-base">
+                                                            <td className="p-4 text-right font-black text-emerald-400 text-base">
                                                                 ₹ {day.dailyPay.toLocaleString()}
                                                             </td>
                                                         </tr>
-                                                    ))}
+                                                    );})}
                                                 </tbody>
                                             </table>
                                         </div>
