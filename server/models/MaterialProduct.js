@@ -23,6 +23,11 @@ const MaterialProductSchema = new mongoose.Schema({
         required: true,
         trim: true
     },
+    dealerName: {
+        type: String,
+        default: '',
+        trim: true
+    },
     price: {
         type: Number,
         required: true,

@@ -188,7 +188,7 @@ router.get('/products', auth, async (req, res) => {
 // @access  Private
 router.post('/products', auth, async (req, res) => {
     try {
-        const { category, brand, name, modelNo, price, sellingPrice, unit, description } = req.body;
+        const { category, brand, name, modelNo, dealerName, price, sellingPrice, unit, description } = req.body;
         if (!category?.trim() || !brand?.trim() || !name?.trim() || !modelNo?.trim()) {
             return res.status(400).json({ msg: 'Category, Brand/Company, Product Name, and Model No are required' });
         }
@@ -217,6 +217,7 @@ router.post('/products', auth, async (req, res) => {
             brand: brandTrim,
             name: name.trim(),
             modelNo: modelNo.trim(),
+            dealerName: dealerName?.trim() || '',
             price: Number(price) || 0,
             sellingPrice: Number(sellingPrice) || 0,
             unit: unit?.trim() || 'Unit',
@@ -238,7 +239,7 @@ router.post('/products', auth, async (req, res) => {
 // @access  Private
 router.put('/products/:id', auth, async (req, res) => {
     try {
-        const { category, brand, name, modelNo, price, sellingPrice, unit, description } = req.body;
+        const { category, brand, name, modelNo, dealerName, price, sellingPrice, unit, description } = req.body;
         let product = await MaterialProduct.findById(req.params.id);
         if (!product) return res.status(404).json({ msg: 'Product not found' });
 
@@ -246,6 +247,7 @@ router.put('/products/:id', auth, async (req, res) => {
         if (brand?.trim()) product.brand = brand.trim();
         if (name?.trim()) product.name = name.trim();
         if (modelNo?.trim()) product.modelNo = modelNo.trim();
+        if (dealerName !== undefined) product.dealerName = dealerName.trim();
         if (price !== undefined) product.price = Number(price) || 0;
         if (sellingPrice !== undefined) product.sellingPrice = Number(sellingPrice) || 0;
         if (unit !== undefined) product.unit = unit.trim() || 'Unit';

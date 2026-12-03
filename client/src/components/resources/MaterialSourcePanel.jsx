@@ -37,6 +37,7 @@ const MaterialSourcePanel = () => {
         brand: '',
         name: '',
         modelNo: '',
+        dealerName: '',
         price: '',
         sellingPrice: '',
         unit: 'Unit',
@@ -126,6 +127,7 @@ const MaterialSourcePanel = () => {
             brand: br || (selectedBrand && selectedBrand !== 'ALL' ? selectedBrand : ''),
             name: '',
             modelNo: '',
+            dealerName: '',
             price: '',
             sellingPrice: '',
             unit: 'Unit',
@@ -141,6 +143,7 @@ const MaterialSourcePanel = () => {
             brand: prod.brand || '',
             name: prod.name || '',
             modelNo: prod.modelNo || '',
+            dealerName: prod.dealerName || '',
             price: prod.price ?? '',
             sellingPrice: prod.sellingPrice ?? '',
             unit: prod.unit || 'Unit',
@@ -213,6 +216,15 @@ const MaterialSourcePanel = () => {
         return categories.find(c => c.name.toLowerCase() === selectedCategory.toLowerCase()) || null;
     }, [categories, selectedCategory]);
 
+    // Existing Dealer Names for quick autocomplete suggestions
+    const knownDealers = useMemo(() => {
+        const set = new Set();
+        products.forEach(p => {
+            if (p.dealerName?.trim()) set.add(p.dealerName.trim());
+        });
+        return Array.from(set).sort((a, b) => a.localeCompare(b));
+    }, [products]);
+
     // Filtered Categories on Level 1
     const filteredCategories = useMemo(() => {
         if (!searchTerm.trim()) return categories;
@@ -222,7 +234,10 @@ const MaterialSourcePanel = () => {
             cat.brands.some(b => b.name.toLowerCase().includes(q)) ||
             products.some(p =>
                 p.category?.toLowerCase() === cat.name.toLowerCase() &&
-                (p.name?.toLowerCase().includes(q) || p.modelNo?.toLowerCase().includes(q) || p.brand?.toLowerCase().includes(q))
+                (p.name?.toLowerCase().includes(q) ||
+                    p.modelNo?.toLowerCase().includes(q) ||
+                    p.brand?.toLowerCase().includes(q) ||
+                    p.dealerName?.toLowerCase().includes(q))
             )
         );
     }, [categories, products, searchTerm]);
@@ -239,7 +254,8 @@ const MaterialSourcePanel = () => {
             list = list.filter(p =>
                 p.name?.toLowerCase().includes(q) ||
                 p.modelNo?.toLowerCase().includes(q) ||
-                p.brand?.toLowerCase().includes(q)
+                p.brand?.toLowerCase().includes(q) ||
+                p.dealerName?.toLowerCase().includes(q)
             );
         }
         return list;
@@ -253,7 +269,8 @@ const MaterialSourcePanel = () => {
             p.name?.toLowerCase().includes(q) ||
             p.modelNo?.toLowerCase().includes(q) ||
             p.brand?.toLowerCase().includes(q) ||
-            p.category?.toLowerCase().includes(q)
+            p.category?.toLowerCase().includes(q) ||
+            p.dealerName?.toLowerCase().includes(q)
         );
     }, [products, selectedCategory, searchTerm]);
 
@@ -358,8 +375,8 @@ const MaterialSourcePanel = () => {
                     <input
                         type="text"
                         placeholder={selectedCategory
-                            ? `Search ${selectedCategory} products by name, model no, or company...`
-                            : 'Search Material Source categories, brands (SonicWall, Fortinet, Sophos), products, or model no...'}
+                            ? `Search ${selectedCategory} products by name, model no, company, or dealer...`
+                            : 'Search Material Source categories, brands, products, model no, or dealer name...'}
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className="glass-input w-full pl-11 pr-9 py-2.5 text-xs sm:text-sm font-medium placeholder-slate-500"
@@ -508,6 +525,7 @@ const MaterialSourcePanel = () => {
                                             <th className="py-2.5 px-3">Product Name</th>
                                             <th className="py-2.5 px-3">Category / Brand</th>
                                             <th className="py-2.5 px-3">Model No</th>
+                                            <th className="py-2.5 px-3">Dealer Name</th>
                                             <th className="py-2.5 px-3">Price</th>
                                             <th className="py-2.5 px-3">Selling Price</th>
                                         </tr>
@@ -522,6 +540,7 @@ const MaterialSourcePanel = () => {
                                                 <td className="py-2.5 px-3 font-bold text-white">{p.name}</td>
                                                 <td className="py-2.5 px-3 text-slate-300">{p.category} • <span className="text-cyan-300">{p.brand}</span></td>
                                                 <td className="py-2.5 px-3 font-mono text-indigo-300">{p.modelNo}</td>
+                                                <td className="py-2.5 px-3 text-amber-300 font-semibold">{p.dealerName || '—'}</td>
                                                 <td className="py-2.5 px-3 font-mono text-slate-300">{formatCurrency(p.price)}</td>
                                                 <td className="py-2.5 px-3 font-mono font-bold text-emerald-400">{formatCurrency(p.sellingPrice)}</td>
                                             </tr>
@@ -608,7 +627,7 @@ const MaterialSourcePanel = () => {
                                     {selectedBrand ? `${selectedBrand} ${selectedCategory} Products` : `All ${selectedCategory} Products`}
                                 </h3>
                                 <p className="text-xs text-slate-400">
-                                    Showing {activeCategoryProducts.length} {activeCategoryProducts.length === 1 ? 'product' : 'products'} with Proper Name, Model No, Price & Selling Price
+                                    Showing {activeCategoryProducts.length} {activeCategoryProducts.length === 1 ? 'product' : 'products'} with Proper Name, Model No, Dealer Name, Price &amp; Selling Price
                                 </p>
                             </div>
                             <button
@@ -645,6 +664,7 @@ const MaterialSourcePanel = () => {
                                                 <th className="py-3.5 px-5">Proper Name</th>
                                                 <th className="py-3.5 px-4">Company / Brand</th>
                                                 <th className="py-3.5 px-4">Model No</th>
+                                                <th className="py-3.5 px-4">Dealer Name</th>
                                                 <th className="py-3.5 px-4">Price</th>
                                                 <th className="py-3.5 px-4">Selling Price</th>
                                                 <th className="py-3.5 px-4">Margin</th>
@@ -673,6 +693,15 @@ const MaterialSourcePanel = () => {
                                                         </td>
                                                         <td className="py-4 px-4 font-mono text-xs font-bold text-cyan-300">
                                                             {prod.modelNo}
+                                                        </td>
+                                                        <td className="py-4 px-4">
+                                                            {prod.dealerName ? (
+                                                                <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/25 text-xs font-bold inline-block">
+                                                                    {prod.dealerName}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-xs text-slate-500">—</span>
+                                                            )}
                                                         </td>
                                                         <td className="py-4 px-4 font-mono text-slate-300 font-semibold">
                                                             {formatCurrency(prod.price)}
@@ -730,6 +759,11 @@ const MaterialSourcePanel = () => {
                                                     </span>
                                                     <h4 className="font-bold text-white text-sm mt-1">{prod.name}</h4>
                                                     <p className="text-xs font-mono text-cyan-300 mt-0.5">Model: {prod.modelNo}</p>
+                                                    {prod.dealerName && (
+                                                        <p className="text-xs text-amber-300 font-semibold mt-1">
+                                                            Dealer: {prod.dealerName}
+                                                        </p>
+                                                    )}
                                                 </div>
                                                 <div className="flex items-center gap-1">
                                                     <button onClick={() => openEditProductModal(prod)} className="p-2 rounded-lg bg-white/5 text-slate-300">
@@ -910,6 +944,21 @@ const MaterialSourcePanel = () => {
                                 className="glass-input w-full py-2.5 px-3 text-sm font-mono"
                             />
                         </div>
+                    </div>
+
+                    <div>
+                        <label className="block text-xs font-bold text-amber-300 uppercase mb-1.5">Dealer / Distributor Name (Price Source)</label>
+                        <input
+                            type="text"
+                            list="ms-dealers-list"
+                            placeholder="e.g. Ingram Micro, Redington, Savex, Local Dealer Name..."
+                            value={productForm.dealerName}
+                            onChange={e => setProductForm({ ...productForm, dealerName: e.target.value })}
+                            className="glass-input w-full py-2.5 px-3 text-sm"
+                        />
+                        <datalist id="ms-dealers-list">
+                            {knownDealers.map(d => <option key={d} value={d} />)}
+                        </datalist>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
