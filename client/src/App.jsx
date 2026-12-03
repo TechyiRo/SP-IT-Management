@@ -30,6 +30,7 @@ import EmployeePasswordManager from './pages/employee/PasswordManager';
 import EmployeeResources from './pages/employee/Resources';
 import MySalary from './pages/employee/MySalary';
 import Quotations from './pages/shared/Quotations';
+import PwaInstallPrompt from './components/ui/PwaInstallPrompt';
 
 const ProtectedRoute = ({ children, allowedRole }) => {
   const { user, loading, isAuthenticated } = useAuth();
@@ -137,6 +138,7 @@ function App() {
       <AuthProvider>
         <ErrorBoundary>
           <AppRoutes />
+          <PwaInstallPrompt />
         </ErrorBoundary>
       </AuthProvider>
     </Router>

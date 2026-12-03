@@ -313,7 +313,7 @@ const AdminLayout = () => {
                MAIN CONTENT CANVAS (ADAPTIVE MARGIN & CONTAINER)
             ══════════════════════════════════════════════════ */}
             <main className={clsx(
-                "flex-1 flex flex-col min-h-screen min-h-[100dvh] relative z-10 p-3 sm:p-5 lg:p-7 transition-all duration-400 ease-in-out",
+                "flex-1 flex flex-col min-h-screen min-h-[100dvh] relative z-10 px-3 sm:px-5 lg:px-7 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] lg:py-7 transition-all duration-400 ease-in-out",
                 isCollapsed ? "lg:ml-20" : "lg:ml-72"
             )}>
                 {/* Floating Glassmorphic Topbar */}

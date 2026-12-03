@@ -42,6 +42,8 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   scroll-behavior: smooth;
+  overscroll-behavior-y: none;
+  background-color: #040816;
 }
 
 body {
@@ -55,11 +57,24 @@ body {
   font-size: var(--font-fluid-body);
   line-height: 1.55;
   overflow-x: hidden;
+  overscroll-behavior-y: none;
   width: 100%;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Native app feel when installed on Android / iOS Home Screen */
+@media (display-mode: standalone) {
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  input, textarea, select, pre, code, .select-text, .select-all {
+    user-select: text;
+    -webkit-user-select: text;
+  }
 }
 
 /* Prevent flex/grid items from blowing out containers on small screens */

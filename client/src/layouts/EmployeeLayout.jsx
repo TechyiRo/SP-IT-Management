@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LogOut, Home, UserCheck, CheckSquare, FileText, Package, IndianRupee, MapPin, Palette, Key, MoreHorizontal, X, PanelLeftClose, PanelLeftOpen, FileSpreadsheet } from 'lucide-react';
+import { LogOut, Home, UserCheck, CheckSquare, FileText, Package, IndianRupee, MapPin, Palette, Key, MoreHorizontal, X, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, Download } from 'lucide-react';
 import clsx from 'clsx';
 import Notifications from '../components/ui/Notifications';
 import { useState, useEffect } from 'react';
@@ -112,7 +112,7 @@ const EmployeeLayout = () => {
     const mobileMoreItems = allMenuItems.slice(4);
 
     return (
-        <div className={`flex h-screen overflow-hidden ${themeParams.bg} relative`}>
+        <div className={`flex h-screen h-[100dvh] overflow-hidden ${themeParams.bg} relative`}>
             {/* Ambient Background Lighting Mesh */}
             <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
                 <div className="absolute top-[-10%] left-[-10%] w-[450px] h-[450px] bg-indigo-600/15 rounded-full blur-[130px] animate-float-slow"></div>
@@ -458,6 +458,20 @@ const EmployeeLayout = () => {
 
                         {/* Actions */}
                         <div className="px-4 pb-5 pt-2 space-y-2 border-t border-white/[0.08] mt-1">
+                            {!(window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true) && (
+                                <button
+                                    onClick={() => {
+                                        setIsMobileMenuOpen(false);
+                                        window.dispatchEvent(new Event('spit:open-install-prompt'));
+                                    }}
+                                    className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[44px] rounded-xl text-cyan-300 hover:text-white bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/25 transition-all text-xs font-semibold"
+                                >
+                                    <div className="w-8 h-8 rounded-lg bg-cyan-500/20 flex items-center justify-center text-cyan-300 shrink-0">
+                                        <Download size={16} />
+                                    </div>
+                                    <span>Install Mobile App</span>
+                                </button>
+                            )}
                             <button
                                 onClick={() => { setIsThemeModalOpen(true); setIsMobileMenuOpen(false); }}
                                 className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[44px] rounded-xl text-slate-300 hover:text-white bg-white/[0.03] hover:bg-white/[0.07] border border-white/10 transition-all text-xs font-semibold"
@@ -487,7 +501,7 @@ const EmployeeLayout = () => {
             {/* ═══════════════════════════════════════════
                 MAIN CONTENT (BOUNDED & RESPONSIVE)
             ═══════════════════════════════════════════ */}
-            <main className="flex-1 min-w-0 overflow-y-auto pb-24 md:pb-6 pt-16 md:pt-6 px-3 sm:px-4 md:px-6">
+            <main className="flex-1 min-w-0 overflow-y-auto pt-[calc(4.75rem+env(safe-area-inset-top,0px))] pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pt-6 md:pb-6 px-3 sm:px-4 md:px-6">
                 <div className="min-h-full max-w-7xl mx-auto animate-fade-in-up transition-colors duration-500">
                     <Outlet context={{ currentTheme }} />
                 </div>

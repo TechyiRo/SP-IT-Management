@@ -47,7 +47,7 @@ const Login = () => {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center relative overflow-hidden perspective-1000 bg-[#020617]">
+        <div className="min-h-screen min-h-[100dvh] py-6 safe-pt safe-pb flex items-center justify-center relative overflow-hidden perspective-1000 bg-[#020617]">
             <NetworkBackground />
 
             {/* Ambient background glows for atmosphere (matching image deep blue/purple) */}
