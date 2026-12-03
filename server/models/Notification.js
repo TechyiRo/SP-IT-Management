@@ -4,11 +4,21 @@ const NotificationSchema = new mongoose.Schema({
     recipient: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
-        required: true
+        required: true,
+        index: true
+    },
+    title: {
+        type: String,
+        default: ''
     },
     message: {
         type: String,
         required: true
+    },
+    severity: {
+        type: String,
+        enum: ['info', 'success', 'warning', 'danger'],
+        default: 'info'
     },
     read: {
         type: Boolean,
@@ -16,7 +26,19 @@ const NotificationSchema = new mongoose.Schema({
     },
     type: {
         type: String,
-        enum: ['task_assigned', 'task_updated', 'general'],
+        enum: [
+            'task_assigned',
+            'task_updated',
+            'attendance_checkin',
+            'attendance_checkout',
+            'attendance_approval',
+            'attendance_status',
+            'leave_request',
+            'location_verified',
+            'payroll',
+            'quotation',
+            'general'
+        ],
         default: 'general'
     },
     relatedId: {
@@ -25,8 +47,7 @@ const NotificationSchema = new mongoose.Schema({
     },
     onModel: {
         type: String,
-        required: true,
-        enum: ['Task', 'Attendance']
+        enum: ['Task', 'Attendance', 'Payroll', 'Quotation', 'WorkLog']
     }
 }, { timestamps: true });
 

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import ThemeSelectionModal, { ADMIN_THEMES } from '../components/ui/ThemeSelectionModal';
+import Notifications from '../components/ui/Notifications';
 
 const AdminLayout = () => {
     const { logout, user } = useAuth();
@@ -395,14 +396,8 @@ const AdminLayout = () => {
                             <Palette size={17} />
                         </button>
 
-                        {/* Notifications Pill (44x44px accessible touch target) */}
-                        <div 
-                            className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-xl bg-white/[0.04] hover:bg-white/[0.08] active:scale-95 border border-white/10 text-slate-300 hover:text-white transition-all cursor-pointer relative shadow-sm"
-                            aria-label="Notifications"
-                        >
-                            <Bell size={17} />
-                            <span className="absolute top-2 right-2 w-2 h-2 bg-indigo-500 rounded-full border-2 border-slate-900 animate-pulse"></span>
-                        </div>
+                        {/* Live Notifications Dropdown */}
+                        <Notifications />
                     </div>
                 </header>
 

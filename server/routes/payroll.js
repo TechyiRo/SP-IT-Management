@@ -5,6 +5,7 @@ const User = require('../models/User');
 const Attendance = require('../models/Attendance');
 const Payroll = require('../models/Payroll');
 const { calculatePayrollData } = require('../services/payrollService');
+const { notifyUser } = require('../services/notificationService');
 
 // @route   GET api/payroll/breakdown/:userId
 router.get('/breakdown/:userId', auth, async (req, res) => {
@@ -65,6 +66,18 @@ router.post('/generate', auth, async (req, res) => {
         }
 
         await payroll.save();
+
+        if (status === 'Finalized' || status === 'Paid') {
+            await notifyUser(userId, {
+                title: `Salary ${status}`,
+                message: `Your salary for ${month}/${year} (Net: ₹${netSalary.toLocaleString('en-IN')}) has been ${status.toLowerCase()}.`,
+                type: 'payroll',
+                severity: 'success',
+                relatedId: payroll._id,
+                onModel: 'Payroll'
+            });
+        }
+
         res.json(payroll);
     } catch (err) {
         console.error(err.message);
@@ -89,7 +102,18 @@ router.post('/finalize-all', auth, async (req, res) => {
     if (req.user.role !== 'admin') return res.status(403).json({ msg: 'Access denied' });
     const { month, year } = req.body;
     try {
+        const drafts = await Payroll.find({ month, year, status: 'Draft' });
         await Payroll.updateMany({ month, year, status: 'Draft' }, { status: 'Finalized', paymentDate: new Date() });
+        await Promise.all(drafts.map(p =>
+            notifyUser(p.employee, {
+                title: 'Salary Finalized',
+                message: `Your salary for ${month}/${year} (Net: ₹${(p.netSalary || 0).toLocaleString('en-IN')}) has been finalized.`,
+                type: 'payroll',
+                severity: 'success',
+                relatedId: p._id,
+                onModel: 'Payroll'
+            })
+        ));
         res.json({ msg: 'All draft payrolls finalized' });
     } catch (err) {
         res.status(500).send('Server Error');

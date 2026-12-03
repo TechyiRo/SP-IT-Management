@@ -5,6 +5,60 @@ const Attendance = require('../models/Attendance');
 const GeofenceZone = require('../models/GeofenceZone');
 const User = require('../models/User');
 const { syncPayrollWithAttendance } = require('../services/payrollService');
+const { notifyUser, notifyAdmins } = require('../services/notificationService');
+
+// Timezone helpers (IST = UTC + 5:30) so cloud servers in UTC behave accurately for India
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const getISTComponents = (d = new Date()) => {
+    const ist = new Date(d.getTime() + IST_OFFSET_MS);
+    return {
+        year: ist.getUTCFullYear(),
+        month: ist.getUTCMonth(),
+        day: ist.getUTCDate(),
+        hours: ist.getUTCHours(),
+        minutes: ist.getUTCMinutes(),
+        seconds: ist.getUTCSeconds()
+    };
+};
+
+const getTodayRange = () => {
+    const { year, month, day } = getISTComponents();
+    const dayStart = new Date(Date.UTC(year, month, day, 0, 0, 0, 0) - IST_OFFSET_MS);
+    const dayEnd = new Date(Date.UTC(year, month, day, 23, 59, 59, 999) - IST_OFFSET_MS);
+    const normalizedDate = new Date(Date.UTC(year, month, day, 0, 0, 0, 0));
+    return { dayStart, dayEnd, normalizedDate };
+};
+
+const findTodayAttendance = async (employeeId) => {
+    const { dayStart, dayEnd } = getTodayRange();
+    const localMidnight = new Date();
+    localMidnight.setHours(0, 0, 0, 0);
+    const localEnd = new Date();
+    localEnd.setHours(23, 59, 59, 999);
+
+    const minStart = new Date(Math.min(dayStart.getTime(), localMidnight.getTime()));
+    const maxEnd = new Date(Math.max(dayEnd.getTime(), localEnd.getTime()));
+
+    return await Attendance.findOne({
+        employee: employeeId,
+        date: { $gte: minStart, $lte: maxEnd }
+    }).sort({ updatedAt: -1 });
+};
+
+const formatISTTime = (d) => {
+    return new Date(d).toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+    });
+};
+
+const formatDurationText = (secs = 0) => {
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    return `${h}h ${String(m).padStart(2, '0')}m`;
+};
 
 // Haversine distance in meters between two lat/lng coordinates
 const calculateDistanceMeters = (lat1, lon1, lat2, lon2) => {
@@ -34,11 +88,19 @@ const evaluateLocation = async (body = {}) => {
         lng >= -180 && lng <= 180 &&
         !(lat === 0 && lng === 0);
 
+    const activeZones = await GeofenceZone.find({ isActive: true }).lean();
+    const hasActiveZones = activeZones.length > 0;
+    const strictRequired = activeZones.some(z => z.strictMode === true);
+
     if (!hasValidCoords) {
         return {
             hasValidCoords: false,
+            hasActiveZones,
+            insideAnyZone: false,
+            isInOffice: false,
             isValidLocation: false,
             autoApprove: false,
+            strictRequired,
             reason: 'Valid GPS coordinates were not provided.',
             snapshot: {
                 address: address || body.location || 'Location unavailable',
@@ -49,7 +111,6 @@ const evaluateLocation = async (body = {}) => {
         };
     }
 
-    const activeZones = await GeofenceZone.find({ isActive: true }).lean();
     let nearestZone = null;
     let nearestDistance = Infinity;
     let insideAnyZone = false;
@@ -65,18 +126,25 @@ const evaluateLocation = async (body = {}) => {
         }
     }
 
-    const strictRequired = activeZones.some(z => z.strictMode === true);
+    // If office zones exist, employee is in office only if inside a zone's radius;
+    // if no office zones exist yet, any valid live GPS counts as in-office/valid.
+    const isInOffice = hasActiveZones ? insideAnyZone : true;
     const isValidLocation = strictRequired ? insideAnyZone : true;
     const mapUrl = `https://www.google.com/maps?q=${lat},${lng}`;
 
     return {
         hasValidCoords: true,
+        hasActiveZones,
+        insideAnyZone,
+        isInOffice,
         isValidLocation,
         autoApprove: isValidLocation,
         strictRequired,
-        reason: isValidLocation
+        nearestZone,
+        nearestDistance: Number.isFinite(nearestDistance) ? Math.round(nearestDistance) : undefined,
+        reason: isInOffice
             ? (nearestZone && insideAnyZone ? `Verified inside ${nearestZone.name}` : 'Live GPS location verified')
-            : `Outside allowed office radius (${Math.round(nearestDistance)}m from ${nearestZone?.name || 'zone'}, limit ${nearestZone?.radiusMeters || 200}m)`,
+            : `Outside office zone (${Math.round(nearestDistance)}m from ${nearestZone?.name || 'office'}, limit ${nearestZone?.radiusMeters || 200}m)`,
         snapshot: {
             latitude: lat,
             longitude: lng,
@@ -85,7 +153,7 @@ const evaluateLocation = async (body = {}) => {
             mapUrl,
             zoneName: nearestZone ? nearestZone.name : '',
             distanceMeters: Number.isFinite(nearestDistance) ? Math.round(nearestDistance) : undefined,
-            isValidLocation,
+            isValidLocation: isInOffice,
             capturedAt: new Date()
         }
     };
@@ -96,13 +164,11 @@ const evaluateLocation = async (body = {}) => {
 // @access  Private (Employee)
 router.post('/check-in', auth, async (req, res) => {
     try {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        const { normalizedDate } = getTodayRange();
+        const employeeUser = await User.findById(req.user.id).select('fullName username').lean();
+        const empName = employeeUser?.fullName || employeeUser?.username || 'Employee';
 
-        let attendance = await Attendance.findOne({
-            employee: req.user.id,
-            date: today
-        });
+        let attendance = await findTodayAttendance(req.user.id);
 
         if (attendance) {
             if (attendance.checkIn?.status === 'Approved') {
@@ -116,7 +182,6 @@ router.post('/check-in', auth, async (req, res) => {
         const evalResult = await evaluateLocation(req.body);
         const manualRequest = Boolean(req.body.manualRequest);
 
-        // If location is invalid/missing and user hasn't explicitly requested manual admin approval
         if (!evalResult.autoApprove && !manualRequest) {
             return res.status(400).json({
                 msg: evalResult.reason,
@@ -150,7 +215,7 @@ router.post('/check-in', auth, async (req, res) => {
         } else {
             attendance = new Attendance({
                 employee: req.user.id,
-                date: today,
+                date: normalizedDate,
                 checkIn: checkInPayload,
                 location: evalResult.snapshot.mapUrl || req.body.location,
                 status: overallStatus,
@@ -163,7 +228,53 @@ router.post('/check-in', auth, async (req, res) => {
 
         await attendance.save();
         if (isAutoApproved) {
-            await syncPayrollWithAttendance(req.user.id, today);
+            await syncPayrollWithAttendance(req.user.id, attendance.date);
+        }
+
+        const timeLabel = formatISTTime(now);
+        const locSummary = evalResult.snapshot.zoneName
+            ? `${evalResult.snapshot.zoneName} (${evalResult.snapshot.distanceMeters ?? 0}m)`
+            : (evalResult.snapshot.address || 'GPS');
+
+        // Send notifications to BOTH Employee and Admin
+        if (isAutoApproved) {
+            await Promise.all([
+                notifyUser(req.user.id, {
+                    title: 'Check-In Confirmed',
+                    message: `Checked in at ${timeLabel} (${evalResult.reason}). Working timer started.`,
+                    type: 'attendance_checkin',
+                    severity: 'success',
+                    relatedId: attendance._id,
+                    onModel: 'Attendance'
+                }),
+                notifyAdmins({
+                    title: 'Employee Checked In',
+                    message: `${empName} checked in at ${timeLabel} • ${locSummary} (Auto-Approved).`,
+                    type: 'attendance_checkin',
+                    severity: 'info',
+                    relatedId: attendance._id,
+                    onModel: 'Attendance'
+                })
+            ]);
+        } else {
+            await Promise.all([
+                notifyUser(req.user.id, {
+                    title: 'Check-In Pending Approval',
+                    message: `Your check-in at ${timeLabel} (${evalResult.reason}) was sent to Admin for approval.`,
+                    type: 'attendance_approval',
+                    severity: 'warning',
+                    relatedId: attendance._id,
+                    onModel: 'Attendance'
+                }),
+                notifyAdmins({
+                    title: 'Check-In Approval Required',
+                    message: `${empName} requested Check-In at ${timeLabel} — ${evalResult.reason}.`,
+                    type: 'attendance_approval',
+                    severity: 'warning',
+                    relatedId: attendance._id,
+                    onModel: 'Attendance'
+                })
+            ]);
         }
 
         res.json({ ...attendance.toObject(), autoApproved: isAutoApproved, locationMessage: evalResult.reason });
@@ -174,76 +285,107 @@ router.post('/check-in', auth, async (req, res) => {
 });
 
 // @route   POST api/attendance/check-out
-// @desc    Instant Check-Out on Valid Location (no Admin approval needed) or fallback Pending request
+// @desc    Smart Check-Out:
+//          - Inside Office (valid GPS): Auto-Approved immediately (no Admin approval needed)
+//          - Outside Office & before working hours (<8h and before 5:30 PM IST): Admin Approval needed
+//          - No GPS: Admin Approval needed
 // @access  Private (Employee)
 router.post('/check-out', auth, async (req, res) => {
     try {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        let attendance = await Attendance.findOne({
-            employee: req.user.id,
-            date: today
-        });
-
         const now = new Date();
-        const isAfter530 = now.getHours() > 17 || (now.getHours() === 17 && now.getMinutes() >= 30);
+        const employeeUser = await User.findById(req.user.id).select('fullName username').lean();
+        const empName = employeeUser?.fullName || employeeUser?.username || 'Employee';
 
-        if (!attendance || (attendance.checkIn?.status !== 'Approved' && !(attendance.checkIn?.status === 'Pending' && isAfter530))) {
+        // 1. Find today's attendance reliably across UTC/IST
+        let attendance = await findTodayAttendance(req.user.id);
+
+        // 2. Fallback: find any open active check-in from last 24 hours (prevents midnight/timezone mismatch error!)
+        if (!attendance || !attendance.checkIn?.time) {
+            const last24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+            attendance = await Attendance.findOne({
+                employee: req.user.id,
+                'checkIn.time': { $gte: last24h },
+                'checkOut.status': { $ne: 'Approved' }
+            }).sort({ 'checkIn.time': -1 });
+        }
+
+        if (!attendance || !attendance.checkIn?.time) {
             return res.status(400).json({
-                msg: 'You must be checked in first (or wait until 5:30 PM)',
-                debug: {
-                    serverDate: today,
-                    found: !!attendance,
-                    checkInStatus: attendance?.checkIn?.status,
-                    recordDate: attendance?.date
-                }
+                msg: 'You must check in first before checking out.'
             });
         }
 
         if (attendance.checkOut?.status === 'Approved') {
-            return res.status(400).json({ msg: 'Already checked out' });
+            return res.status(400).json({ msg: 'Already checked out for this shift.' });
         }
 
         if (attendance.checkOut?.status === 'Pending') {
-            return res.status(400).json({ msg: 'Check-Out request already pending' });
+            return res.status(400).json({ msg: 'Check-Out request is already pending Admin approval.' });
         }
 
         const evalResult = await evaluateLocation(req.body);
-        const manualRequest = Boolean(req.body.manualRequest);
 
-        if (!evalResult.autoApprove && !manualRequest) {
-            return res.status(400).json({
-                msg: evalResult.reason,
-                requiresManualApproval: true,
-                locationEval: evalResult
-            });
+        // Working hours calculation (IST 5:30 PM or >= 8 hours worked)
+        const diffMs = Math.max(0, now.getTime() - new Date(attendance.checkIn.time).getTime());
+        const elapsedSeconds = Math.floor(diffMs / 1000);
+        const elapsedMinutes = Math.floor(elapsedSeconds / 60);
+        const istNow = getISTComponents(now);
+        const isAfter530IST = istNow.hours > 17 || (istNow.hours === 17 && istNow.minutes >= 30);
+        const completedWorkingHours = elapsedMinutes >= 480 || isAfter530IST;
+
+        // Exact approval rule:
+        // - Inside office (with valid GPS) -> NO Admin approval needed
+        // - Outside office AND before working hours end -> Admin approval needed
+        // - Missing GPS OR strict geofence violation -> Admin approval needed
+        let requiresAdminApproval = false;
+        let approvalReason = '';
+
+        if (!evalResult.hasValidCoords) {
+            requiresAdminApproval = true;
+            approvalReason = 'GPS location unavailable during check-out — Admin approval required.';
+        } else if (evalResult.isInOffice) {
+            // Inside office -> No admin approval needed!
+            requiresAdminApproval = false;
+            approvalReason = evalResult.reason;
+        } else {
+            // Outside office
+            if (!completedWorkingHours) {
+                requiresAdminApproval = true;
+                approvalReason = `Early check-out before working hours from outside office (${formatDurationText(elapsedSeconds)} worked, ${evalResult.reason}) — Admin approval required.`;
+            } else if (evalResult.strictRequired) {
+                requiresAdminApproval = true;
+                approvalReason = `Outside strict office zone (${evalResult.reason}) — Admin approval required.`;
+            } else {
+                requiresAdminApproval = false;
+                approvalReason = `Completed working hours (${formatDurationText(elapsedSeconds)}) • GPS check-out saved for Admin verification.`;
+            }
         }
 
-        const isAutoApproved = evalResult.autoApprove;
+        // Also if original Check-In was still Pending, require Admin approval on Check-Out
+        if (attendance.checkIn?.status === 'Pending') {
+            requiresAdminApproval = true;
+            approvalReason = 'Check-In was pending approval — Check-Out sent to Admin for approval.';
+        }
+
+        const isAutoApproved = !requiresAdminApproval;
         attendance.checkOut = {
             time: now,
             status: isAutoApproved ? 'Approved' : 'Pending',
-            remarks: req.body.remarks || (isAutoApproved ? 'Auto-Verified GPS Check-Out' : 'Manual Check-Out Request'),
+            remarks: req.body.remarks || approvalReason,
             location: evalResult.snapshot,
             isAutoApproved
         };
 
-        if (isAutoApproved) {
-            if (attendance.checkIn?.time) {
-                const diffMs = Math.max(0, now - new Date(attendance.checkIn.time));
-                attendance.durationSeconds = Math.floor(diffMs / 1000);
-                attendance.duration = Math.floor(attendance.durationSeconds / 60);
+        attendance.durationSeconds = elapsedSeconds;
+        attendance.duration = elapsedMinutes;
 
-                if (attendance.duration <= 300) {
-                    attendance.status = 'Half Day';
-                } else if (attendance.duration > 480) {
-                    attendance.status = 'Over Work';
-                } else {
-                    attendance.status = 'Full Day';
-                }
+        if (isAutoApproved) {
+            if (elapsedMinutes <= 300) {
+                attendance.status = 'Half Day';
+            } else if (elapsedMinutes > 480) {
+                attendance.status = 'Over Work';
             } else {
-                attendance.status = 'Checked-Out';
+                attendance.status = 'Full Day';
             }
         } else {
             attendance.status = 'Pending Check-Out';
@@ -251,10 +393,58 @@ router.post('/check-out', auth, async (req, res) => {
 
         await attendance.save();
         if (isAutoApproved) {
-            await syncPayrollWithAttendance(req.user.id, today);
+            await syncPayrollWithAttendance(req.user.id, attendance.date);
         }
 
-        res.json({ ...attendance.toObject(), autoApproved: isAutoApproved, locationMessage: evalResult.reason });
+        const timeLabel = formatISTTime(now);
+        const durLabel = formatDurationText(elapsedSeconds);
+
+        if (isAutoApproved) {
+            await Promise.all([
+                notifyUser(req.user.id, {
+                    title: `Checked Out • ${attendance.status}`,
+                    message: `Checked out at ${timeLabel}. Total worked: ${durLabel} (${attendance.status}).`,
+                    type: 'attendance_checkout',
+                    severity: 'success',
+                    relatedId: attendance._id,
+                    onModel: 'Attendance'
+                }),
+                notifyAdmins({
+                    title: 'Employee Checked Out',
+                    message: `${empName} checked out at ${timeLabel} • ${durLabel} (${attendance.status}) — ${evalResult.isInOffice ? 'In Office' : 'GPS Saved'}.`,
+                    type: 'attendance_checkout',
+                    severity: 'info',
+                    relatedId: attendance._id,
+                    onModel: 'Attendance'
+                })
+            ]);
+        } else {
+            await Promise.all([
+                notifyUser(req.user.id, {
+                    title: 'Check-Out Pending Admin Approval',
+                    message: `${approvalReason}`,
+                    type: 'attendance_approval',
+                    severity: 'warning',
+                    relatedId: attendance._id,
+                    onModel: 'Attendance'
+                }),
+                notifyAdmins({
+                    title: 'Early / Outside Check-Out Approval Needed',
+                    message: `${empName} requested Check-Out at ${timeLabel} (${durLabel}). ${approvalReason}`,
+                    type: 'attendance_approval',
+                    severity: 'warning',
+                    relatedId: attendance._id,
+                    onModel: 'Attendance'
+                })
+            ]);
+        }
+
+        res.json({
+            ...attendance.toObject(),
+            autoApproved: isAutoApproved,
+            requiresAdminApproval,
+            locationMessage: approvalReason
+        });
     } catch (err) {
         console.error(err.message);
         res.status(500).send('Server Error');
@@ -266,15 +456,12 @@ router.post('/check-out', auth, async (req, res) => {
 // @access  Private (Employee)
 router.post('/half-day', [auth, require('multer')({ dest: 'uploads/leaves' }).single('attachment')], async (req, res) => {
     try {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        const { normalizedDate } = getTodayRange();
+        const employeeUser = await User.findById(req.user.id).select('fullName username').lean();
+        const empName = employeeUser?.fullName || employeeUser?.username || 'Employee';
 
-        let attendance = await Attendance.findOne({
-            employee: req.user.id,
-            date: today
-        });
+        let attendance = await findTodayAttendance(req.user.id);
 
-        // Config for half day
         const halfDayData = {
             isRequested: true,
             type: req.body.type || 'First Half',
@@ -285,17 +472,37 @@ router.post('/half-day', [auth, require('multer')({ dest: 'uploads/leaves' }).si
 
         if (attendance) {
             attendance.halfDay = halfDayData;
-            attendance.status = 'Pending Half-Day'; // Override status?
+            attendance.status = 'Pending Half-Day';
         } else {
             attendance = new Attendance({
                 employee: req.user.id,
-                date: today,
+                date: normalizedDate,
                 halfDay: halfDayData,
-                status: 'Pending Half-Day' // Initially pending
+                status: 'Pending Half-Day'
             });
         }
 
         await attendance.save();
+
+        await Promise.all([
+            notifyUser(req.user.id, {
+                title: 'Half-Day Request Submitted',
+                message: `Your ${halfDayData.type} half-day request has been sent to Admin for approval.`,
+                type: 'leave_request',
+                severity: 'info',
+                relatedId: attendance._id,
+                onModel: 'Attendance'
+            }),
+            notifyAdmins({
+                title: 'Half-Day Approval Request',
+                message: `${empName} requested ${halfDayData.type} Half-Day: "${req.body.reason || 'No reason provided'}"`,
+                type: 'leave_request',
+                severity: 'warning',
+                relatedId: attendance._id,
+                onModel: 'Attendance'
+            })
+        ]);
+
         res.json(attendance);
     } catch (err) {
         console.error(err.message);
@@ -308,15 +515,12 @@ router.post('/half-day', [auth, require('multer')({ dest: 'uploads/leaves' }).si
 // @access  Private (Employee)
 router.post('/leave', [auth, require('multer')({ dest: 'uploads/leaves' }).single('attachment')], async (req, res) => {
     try {
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        const { normalizedDate } = getTodayRange();
+        const employeeUser = await User.findById(req.user.id).select('fullName username').lean();
+        const empName = employeeUser?.fullName || employeeUser?.username || 'Employee';
 
-        let attendance = await Attendance.findOne({
-            employee: req.user.id,
-            date: today
-        });
+        let attendance = await findTodayAttendance(req.user.id);
 
-        // Config for leave
         const leaveData = {
             isRequested: true,
             reason: req.body.reason,
@@ -330,13 +534,33 @@ router.post('/leave', [auth, require('multer')({ dest: 'uploads/leaves' }).singl
         } else {
             attendance = new Attendance({
                 employee: req.user.id,
-                date: today,
+                date: normalizedDate,
                 leave: leaveData,
                 status: 'Pending Leave'
             });
         }
 
         await attendance.save();
+
+        await Promise.all([
+            notifyUser(req.user.id, {
+                title: 'Leave Request Submitted',
+                message: `Your leave request has been sent to Admin for approval.`,
+                type: 'leave_request',
+                severity: 'info',
+                relatedId: attendance._id,
+                onModel: 'Attendance'
+            }),
+            notifyAdmins({
+                title: 'Leave Approval Request',
+                message: `${empName} requested Full-Day Leave: "${req.body.reason || 'No reason provided'}"`,
+                type: 'leave_request',
+                severity: 'warning',
+                relatedId: attendance._id,
+                onModel: 'Attendance'
+            })
+        ]);
+
         res.json(attendance);
     } catch (err) {
         console.error(err.message);
@@ -430,7 +654,19 @@ router.put('/:id/action', auth, async (req, res) => {
         
         // Sync with Payroll
         await syncPayrollWithAttendance(attendance.employee, attendance.date);
-        
+
+        // Notify employee about Admin approval/rejection
+        const isApprovedAction = action.startsWith('approve');
+        const readableAction = action.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+        await notifyUser(attendance.employee, {
+            title: `Attendance ${isApprovedAction ? 'Approved' : 'Rejected'}`,
+            message: `Admin ${readableAction} for ${new Date(attendance.date).toLocaleDateString('en-IN')}. Current status: ${attendance.status}.${remarks ? ` Note: ${remarks}` : ''}`,
+            type: 'attendance_status',
+            severity: isApprovedAction ? 'success' : 'danger',
+            relatedId: attendance._id,
+            onModel: 'Attendance'
+        });
+
         res.json(attendance);
 
     } catch (err) {
@@ -510,6 +746,15 @@ router.put('/:id', auth, async (req, res) => {
         // Sync with Payroll
         await syncPayrollWithAttendance(attendance.employee, attendance.date);
 
+        await notifyUser(attendance.employee, {
+            title: 'Attendance Updated by Admin',
+            message: `Admin updated your attendance for ${new Date(attendance.date).toLocaleDateString('en-IN')} to ${attendance.status}.`,
+            type: 'attendance_status',
+            severity: 'info',
+            relatedId: attendance._id,
+            onModel: 'Attendance'
+        });
+
         res.json(attendance);
     } catch (err) {
         console.error(err.message);
@@ -572,6 +817,27 @@ router.post('/forgot-checkout/:id', auth, async (req, res) => {
 
         // Sync with Payroll
         await syncPayrollWithAttendance(attendance.employee, attendance.date);
+
+        const employeeUser = await User.findById(req.user.id).select('fullName username').lean();
+        const empName = employeeUser?.fullName || employeeUser?.username || 'Employee';
+        await Promise.all([
+            notifyUser(req.user.id, {
+                title: 'Forgotten Checkout Submitted',
+                message: `Your checkout time for ${new Date(attendance.date).toLocaleDateString('en-IN')} was sent to Admin for approval.`,
+                type: 'attendance_approval',
+                severity: 'info',
+                relatedId: attendance._id,
+                onModel: 'Attendance'
+            }),
+            notifyAdmins({
+                title: 'Forgotten Checkout Approval Needed',
+                message: `${empName} submitted missing checkout for ${new Date(attendance.date).toLocaleDateString('en-IN')}.`,
+                type: 'attendance_approval',
+                severity: 'warning',
+                relatedId: attendance._id,
+                onModel: 'Attendance'
+            })
+        ]);
 
         res.json(attendance);
     } catch (err) {
@@ -673,6 +939,16 @@ router.put('/:id/verify-location', auth, async (req, res) => {
             admin: req.user.id
         });
         await attendance.save();
+
+        await notifyUser(attendance.employee, {
+            title: `Location ${status || 'Admin Verified'}`,
+            message: `Admin marked your attendance location for ${new Date(attendance.date).toLocaleDateString('en-IN')} as "${status || 'Admin Verified'}".`,
+            type: 'location_verified',
+            severity: (status === 'Flagged') ? 'danger' : 'success',
+            relatedId: attendance._id,
+            onModel: 'Attendance'
+        });
+
         res.json(attendance);
     } catch (err) {
         console.error('[verify-location]', err.message);

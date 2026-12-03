@@ -166,7 +166,17 @@ const EmployeeAttendance = () => {
             setZones(zoneRes.data || []);
 
             const today = new Date().toDateString();
-            const record = (attendanceRes.data || []).find(a => new Date(a.date).toDateString() === today);
+            const list = attendanceRes.data || [];
+            let record = list.find(a => new Date(a.date).toDateString() === today);
+            if (!record) {
+                // Fallback: if an active open check-in exists from today's IST window
+                const nowMs = Date.now();
+                record = list.find(a =>
+                    a.checkIn?.time &&
+                    (nowMs - new Date(a.checkIn.time).getTime()) < 24 * 60 * 60 * 1000 &&
+                    a.checkOut?.status !== 'Approved'
+                );
+            }
             setTodayRecord(record || null);
 
             const forgot = (attendanceRes.data || []).find(a => a.forgotCheckOut === true);
@@ -242,49 +252,34 @@ const EmployeeAttendance = () => {
             setActionLoading(true);
             setManualFallbackPrompt(null);
             let gpsData = {};
-            if (!manualRequest) {
-                try {
-                    gpsData = await captureCurrentGps();
-                } catch (gpsErr) {
-                    setManualFallbackPrompt({
-                        mode: 'checkout',
-                        msg: 'GPS location could not be captured for instant Check-Out. Enable GPS or submit for Admin approval.'
-                    });
-                    setActionLoading(false);
-                    return;
-                }
-            } else {
+            try {
+                gpsData = await captureCurrentGps();
+            } catch {
                 gpsData = {
                     location: gpsPreview.latitude ? `https://www.google.com/maps?q=${gpsPreview.latitude},${gpsPreview.longitude}` : 'Manual Check-Out',
                     latitude: gpsPreview.latitude,
                     longitude: gpsPreview.longitude,
                     accuracy: gpsPreview.accuracy,
-                    address: gpsPreview.address || 'Manual Request',
+                    address: gpsPreview.address || 'Location unavailable',
                     manualRequest: true
                 };
             }
 
             const res = await api.post('/api/attendance/check-out', {
                 ...gpsData,
-                remarks: manualRequest ? 'Manual Portal Check-Out' : 'GPS Verified Check-Out'
+                manualRequest: Boolean(manualRequest),
+                remarks: manualRequest ? 'Manual Portal Check-Out' : 'GPS Check-Out'
             });
 
             await fetchData(true);
             if (res.data?.autoApproved) {
-                showToastBanner('Checked Out successfully with Verified Location!', 'success');
+                showToastBanner(res.data?.locationMessage || 'Checked Out successfully with Verified Location!', 'success');
             } else {
-                showToastBanner('Check-Out sent for Admin Approval.', 'info');
+                showToastBanner(res.data?.locationMessage || 'Outside office before working hours — Check-Out sent to Admin for approval.', 'info');
             }
         } catch (err) {
             const data = err.response?.data;
-            if (data?.requiresManualApproval) {
-                setManualFallbackPrompt({
-                    mode: 'checkout',
-                    msg: data.msg
-                });
-            } else {
-                alert(data?.msg || 'Checkout Error');
-            }
+            alert(data?.msg || 'Checkout Error');
         } finally {
             setActionLoading(false);
         }
@@ -686,8 +681,11 @@ const EmployeeAttendance = () => {
 
                                             <p className="text-xs text-white/75 font-medium">
                                                 Checked in at <strong className="font-mono text-white">{new Date(todayRecord.checkIn.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}</strong>
-                                                {todayRecord?.checkOut?.time && (
+                                                {todayRecord?.checkOut?.status === 'Approved' && todayRecord?.checkOut?.time && (
                                                     <> • Checked out at <strong className="font-mono text-white">{new Date(todayRecord.checkOut.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })}</strong></>
+                                                )}
+                                                {todayRecord?.checkOut?.status === 'Rejected' && (
+                                                    <span className="block text-amber-300 mt-1">Previous check-out request was rejected by Admin — you can check out again.</span>
                                                 )}
                                             </p>
                                         </div>
