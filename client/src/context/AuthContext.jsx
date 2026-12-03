@@ -1,5 +1,10 @@
 import { createContext, useState, useEffect, useContext, useCallback } from 'react';
 import api from '../api/axios';
+import {
+    subscribeUserToPush,
+    unsubscribeUserFromPush,
+    deliverUnreadOnLogin
+} from '../utils/pushNotifications';
 
 const AuthContext = createContext();
 
@@ -10,7 +15,7 @@ export const AuthProvider = ({ children }) => {
     const [loading, setLoading] = useState(true);
     const [isAuthenticated, setIsAuthenticated] = useState(false);
 
-    // Load user from token on mount
+    // Load user from token on mount & keep push subscription synced while logged in
     useEffect(() => {
         const loadUser = async () => {
             const token = localStorage.getItem('token');
@@ -23,6 +28,8 @@ export const AuthProvider = ({ children }) => {
                 const res = await api.get('/api/auth');
                 setUser(res.data);
                 setIsAuthenticated(true);
+                // Keep device subscribed for background notifications while user stays logged in
+                subscribeUserToPush({ askPermission: false });
             } catch (err) {
                 localStorage.removeItem('token');
                 setUser(null);
@@ -41,6 +48,12 @@ export const AuthProvider = ({ children }) => {
             localStorage.setItem('token', res.data.token);
             setUser(res.data.user);
             setIsAuthenticated(true);
+
+            // Re-enable background push & deliver any notifications missed while logged out
+            subscribeUserToPush({ askPermission: true }).then(() => {
+                deliverUnreadOnLogin(res.data.user?.role);
+            });
+
             return { success: true };
         } catch (err) {
             return {
@@ -50,28 +63,18 @@ export const AuthProvider = ({ children }) => {
         }
     };
 
-    const logout = () => {
+    const logout = async () => {
+        // Stop background push notifications to this device immediately on logout
+        await unsubscribeUserFromPush();
         localStorage.removeItem('token');
         setUser(null);
         setIsAuthenticated(false);
     };
 
-    /**
-     * updateUser — Re-fetches fresh user data from /api/auth 
-     * and updates the context immediately. Call this after profile
-     * changes (picture, name, etc.) so ALL components get the 
-     * new data instantly without a page reload.
-     * 
-     * Optionally accepts partial user data to merge immediately
-     * for an optimistic update before the server response arrives.
-     */
     const updateUser = useCallback(async (partialData = null) => {
-        // Optimistic update: merge partial data immediately
         if (partialData) {
             setUser(prev => prev ? { ...prev, ...partialData } : prev);
         }
-
-        // Then fetch the canonical data from the server
         try {
             const res = await api.get('/api/auth');
             setUser(res.data);

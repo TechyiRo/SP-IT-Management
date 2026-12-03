@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import api from '../../api/axios';
-import { Bell, Check, RefreshCw, CheckCircle2, AlertTriangle, XCircle, Info, X } from 'lucide-react';
+import { Bell, BellRing, Check, RefreshCw, CheckCircle2, AlertTriangle, XCircle, Info, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { isPushSupported, subscribeUserToPush, showDeviceNotification } from '../../utils/pushNotifications';
 
 const SEVERITY_STYLES = {
     success: { icon: CheckCircle2, color: 'text-emerald-400', bg: 'bg-emerald-500/15 border-emerald-500/30', dot: 'bg-emerald-400' },
@@ -18,6 +19,8 @@ const Notifications = () => {
     const [unreadCount, setUnreadCount] = useState(0);
     const [loading, setLoading] = useState(false);
     const [liveToast, setLiveToast] = useState(null);
+    const [pushPerm, setPushPerm] = useState(() => (isPushSupported() ? Notification.permission : 'unsupported'));
+    const [enablingPush, setEnablingPush] = useState(false);
     const dropdownRef = useRef(null);
     const lastSeenIdRef = useRef(null);
     const initializedRef = useRef(false);
@@ -52,6 +55,27 @@ const Notifications = () => {
                 const newest = list[0];
                 if (initializedRef.current && lastSeenIdRef.current && newest._id !== lastSeenIdRef.current && !newest.read) {
                     setLiveToast(newest);
+                    // Also trigger OS notification bar with default device sound when tab is backgrounded
+                    if (document.hidden || Notification?.permission === 'granted') {
+                        const isAdmin = user?.role === 'admin';
+                        const prefix = isAdmin ? '/admin' : '/employee';
+                        const targetUrl =
+                            newest.onModel === 'Attendance' ? `${prefix}/attendance` :
+                            newest.onModel === 'Task' ? (newest.relatedId ? `${prefix}/tasks/${newest.relatedId}` : `${prefix}/tasks`) :
+                            newest.onModel === 'Payroll' ? (isAdmin ? '/admin/payroll' : '/employee/salary') :
+                            newest.onModel === 'Quotation' ? `${prefix}/quotations` :
+                            newest.onModel === 'WorkLog' ? (isAdmin ? '/admin/work-details' : '/employee/work-log') :
+                            prefix;
+
+                        if (document.hidden) {
+                            showDeviceNotification({
+                                title: newest.title || 'SP IT Notification',
+                                message: newest.message,
+                                url: targetUrl,
+                                tag: `spit-poll-${newest._id}`
+                            });
+                        }
+                    }
                     setTimeout(() => {
                         setLiveToast(prev => (prev?._id === newest._id ? null : prev));
                     }, 5500);
@@ -91,6 +115,22 @@ const Notifications = () => {
         }
     };
 
+    const handleEnableDeviceAlerts = async (e) => {
+        e.stopPropagation();
+        setEnablingPush(true);
+        const res = await subscribeUserToPush({ askPermission: true });
+        setPushPerm(isPushSupported() ? Notification.permission : 'unsupported');
+        setEnablingPush(false);
+        if (res.ok) {
+            await showDeviceNotification({
+                title: 'Device Notifications Enabled',
+                message: 'You will receive alerts directly in your notification bar with device sound.',
+                url: user?.role === 'admin' ? '/admin' : '/employee',
+                tag: 'spit-enabled'
+            });
+        }
+    };
+
     const handleNotificationClick = (notif) => {
         if (!notif.read) {
             markAsRead(notif._id);
@@ -109,6 +149,8 @@ const Notifications = () => {
             navigate(isAdmin ? '/admin/payroll' : '/employee/salary');
         } else if (notif.onModel === 'Quotation') {
             navigate(`${prefix}/quotations`);
+        } else if (notif.onModel === 'WorkLog') {
+            navigate(isAdmin ? '/admin/work-details' : '/employee/work-log');
         }
     };
 
@@ -149,6 +191,21 @@ const Notifications = () => {
                             </button>
                         )}
                     </div>
+
+                    {pushPerm === 'default' && (
+                        <div className="px-4 py-2.5 bg-cyan-500/10 border-b border-cyan-500/20 flex items-center justify-between gap-2">
+                            <span className="text-[11px] text-cyan-200 font-semibold leading-snug">
+                                Get alerts in device notification bar
+                            </span>
+                            <button
+                                onClick={handleEnableDeviceAlerts}
+                                disabled={enablingPush}
+                                className="px-2.5 py-1 rounded-lg bg-cyan-500 text-slate-950 text-[10px] font-black uppercase flex items-center gap-1 shrink-0"
+                            >
+                                <BellRing size={11} /> {enablingPush ? '...' : 'Enable'}
+                            </button>
+                        </div>
+                    )}
 
                     <div className="max-h-[65vh] sm:max-h-96 overflow-y-auto custom-scrollbar">
                         {notifications.length === 0 ? (

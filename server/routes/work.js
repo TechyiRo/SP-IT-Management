@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const WorkLog = require('../models/WorkLog');
+const User = require('../models/User');
+const { notifyAdmins } = require('../services/notificationService');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -46,6 +48,15 @@ router.post('/', [auth, upload.array('attachments', 10)], async (req, res) => {
             date: new Date()
         });
         const log = await newItem.save();
+        const emp = await User.findById(req.user.id).select('fullName username').lean();
+        await notifyAdmins({
+            title: 'New Work Log Submitted',
+            message: `${emp?.fullName || emp?.username || 'Employee'} logged "${log.title}" (${log.type || 'Work'}).`,
+            type: 'general',
+            severity: 'info',
+            relatedId: log._id,
+            onModel: 'WorkLog'
+        });
         res.json(log);
     } catch (err) {
         console.error(err.message);
@@ -98,6 +109,15 @@ router.put('/:id', [auth, upload.array('attachments', 10)], async (req, res) => 
         log.attachments = finalAttachments;
 
         await log.save();
+        const emp = await User.findById(req.user.id).select('fullName username').lean();
+        await notifyAdmins({
+            title: 'Work Log Updated',
+            message: `${emp?.fullName || emp?.username || 'Employee'} updated work log "${log.title}".`,
+            type: 'general',
+            severity: 'info',
+            relatedId: log._id,
+            onModel: 'WorkLog'
+        });
         res.json(log);
     } catch (err) {
         console.error(err.message);

@@ -513,7 +513,7 @@ const EmployeeAttendance = () => {
     const savedCheckOutLoc = todayRecord?.checkOut?.location;
 
     return (
-        <div className="space-y-6 md:space-y-8 pb-24 max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
+        <div className="space-y-5 md:space-y-8 pb-24 w-full max-w-7xl mx-auto px-1 sm:px-4 md:px-6 lg:px-8">
 
             {/* Toast Status Banner */}
             <AnimatePresence>
@@ -656,7 +656,7 @@ const EmployeeAttendance = () => {
                                                 </div>
 
                                                 {/* Animated Hours : Minutes : Seconds Digital Readout */}
-                                                <div className="grid grid-cols-3 gap-3 sm:gap-4 w-full max-w-md">
+                                                <div className="grid grid-cols-3 gap-2 sm:gap-4 w-full max-w-md">
                                                     {[
                                                         { val: liveHMS.hrs, label: 'Hours', accent: 'text-white border-white/15 bg-black/40' },
                                                         { val: liveHMS.mins, label: 'Minutes', accent: 'text-cyan-300 border-cyan-400/30 bg-black/40' },
@@ -666,12 +666,12 @@ const EmployeeAttendance = () => {
                                                             key={unit.label}
                                                             animate={unit.pulse ? { scale: [1, 1.03, 1] } : undefined}
                                                             transition={unit.pulse ? { duration: 1, repeat: Infinity } : undefined}
-                                                            className={`rounded-2xl p-3 sm:p-4 border backdrop-blur-xl shadow-xl ${unit.accent}`}
+                                                            className={`rounded-2xl p-2.5 sm:p-4 border backdrop-blur-xl shadow-xl ${unit.accent}`}
                                                         >
-                                                            <div className="text-3xl sm:text-4xl md:text-5xl font-mono font-black tracking-tight tabular-nums">
+                                                            <div className="text-2xl sm:text-4xl md:text-5xl font-mono font-black tracking-tight tabular-nums">
                                                                 {unit.val}
                                                             </div>
-                                                            <div className="text-[10px] font-extrabold uppercase tracking-widest opacity-70 mt-1">
+                                                            <div className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider opacity-70 mt-1">
                                                                 {unit.label}
                                                             </div>
                                                         </motion.div>

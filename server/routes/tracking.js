@@ -6,6 +6,8 @@ const logFile = path.join(__dirname, '../debug_tracking.txt');
 const log = (msg) => fs.appendFileSync(logFile, new Date().toISOString() + ': ' + msg + '\n');
 const auth = require('../middleware/auth');
 const Tracking = require('../models/Tracking');
+const User = require('../models/User');
+const { notifyAdmins } = require('../services/notificationService');
 
 // @route   GET api/tracking
 // @desc    Get all tracking records
@@ -73,6 +75,15 @@ router.post('/', auth, async (req, res) => {
         const savedTracking = await newTracking.save();
         // Return populated document
         const populatedTracking = await Tracking.findById(savedTracking._id).populate('company', 'name');
+        if (req.user.role !== 'admin') {
+            const actor = await User.findById(req.user.id).select('fullName').lean();
+            await notifyAdmins({
+                title: 'New Logistics Tracking Entry',
+                message: `${actor?.fullName || 'Employee'} logged shipment for ${populatedTracking.company?.name || 'Client'} (${status || 'On Road'}).`,
+                type: 'general',
+                severity: 'info'
+            });
+        }
         res.json(populatedTracking);
     } catch (err) {
         console.error(err.message);

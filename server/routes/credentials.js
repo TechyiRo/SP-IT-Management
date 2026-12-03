@@ -3,6 +3,7 @@ const router = express.Router();
 const Credential = require('../models/Credential');
 const User = require('../models/User');
 const verifyToken = require('../middleware/auth'); // Assuming auth middleware exists
+const { notifyAdmins } = require('../services/notificationService');
 
 // Get all credentials with company info
 router.get('/', verifyToken, async (req, res) => {
@@ -101,6 +102,16 @@ router.post('/', verifyToken, async (req, res) => {
         const savedCredentials = await Credential.insertMany(newCredentials);
         // Populate the addedBy field for the response
         const populatedCredentials = await Credential.populate(savedCredentials, { path: 'addedBy', select: 'fullName' });
+
+        if (req.user.role !== 'admin') {
+            const actorName = populatedCredentials[0]?.addedBy?.fullName || 'Employee';
+            await notifyAdmins({
+                title: 'Vault Credential Added',
+                message: `${actorName} saved ${savedCredentials.length} new credential(s) in Key Vault.`,
+                type: 'general',
+                severity: 'info'
+            });
+        }
 
         res.status(201).json(populatedCredentials);
     } catch (err) {

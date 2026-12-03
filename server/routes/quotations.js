@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const Quotation = require('../models/Quotation');
+const User = require('../models/User');
+const { notifyUser, notifyAdmins } = require('../services/notificationService');
 
 // Helper: calculate totals safely on server
 const computeQuotationTotals = (items = []) => {
@@ -132,6 +134,17 @@ router.post('/', auth, async (req, res) => {
             .populate('company', 'name email phone address contactPerson')
             .populate('createdBy', 'fullName designation');
 
+        if (req.user.role !== 'admin') {
+            await notifyAdmins({
+                title: 'New Quotation Created',
+                message: `${populated.createdBy?.fullName || 'Employee'} created ${populated.quotationNo} for ${populated.clientName} (₹${(populated.grandTotal || 0).toLocaleString('en-IN')}).`,
+                type: 'quotation',
+                severity: 'info',
+                relatedId: populated._id,
+                onModel: 'Quotation'
+            });
+        }
+
         res.status(201).json(populated);
     } catch (err) {
         console.error('Create quotation error:', err);
@@ -187,6 +200,27 @@ router.put('/:id', auth, async (req, res) => {
         const populated = await Quotation.findById(quotation._id)
             .populate('company', 'name email phone address contactPerson')
             .populate('createdBy', 'fullName designation');
+
+        if (req.user.role === 'admin' && quotation.createdBy && quotation.createdBy.toString() !== req.user.id) {
+            await notifyUser(quotation.createdBy, {
+                title: `Quotation ${quotation.status}`,
+                message: `Admin updated ${quotation.quotationNo} (${quotation.clientName}) status to ${quotation.status}.`,
+                type: 'quotation',
+                severity: quotation.status === 'Approved' ? 'success' : quotation.status === 'Rejected' ? 'danger' : 'info',
+                relatedId: quotation._id,
+                onModel: 'Quotation'
+            });
+        } else if (req.user.role !== 'admin') {
+            const actor = await User.findById(req.user.id).select('fullName').lean();
+            await notifyAdmins({
+                title: 'Quotation Updated',
+                message: `${actor?.fullName || 'Employee'} updated ${quotation.quotationNo} (${quotation.clientName}) — ${quotation.status}.`,
+                type: 'quotation',
+                severity: 'info',
+                relatedId: quotation._id,
+                onModel: 'Quotation'
+            });
+        }
 
         res.json(populated);
     } catch (err) {

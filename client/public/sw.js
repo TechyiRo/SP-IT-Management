@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sp-it-pwa-v1';
+const CACHE_NAME = 'sp-it-pwa-v2';
 const STATIC_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -22,6 +22,63 @@ self.addEventListener('activate', (event) => {
     caches.keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
+  );
+});
+
+// Background Web Push -> OS Notification Bar with default device sound & vibration
+self.addEventListener('push', (event) => {
+  let data = {
+    title: 'SP IT Notification',
+    body: 'You have a new update.',
+    url: '/',
+    tag: `spit-${Date.now()}`,
+    severity: 'info'
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      data = { ...data, ...parsed };
+    } catch {
+      data.body = event.data.text() || data.body;
+    }
+  }
+
+  const options = {
+    body: data.body,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    silent: false, // Uses the device's default notification sound
+    vibrate: [200, 100, 200],
+    tag: data.tag || `spit-${Date.now()}`,
+    renotify: true,
+    requireInteraction: data.severity === 'warning' || data.severity === 'danger',
+    data: { url: data.url || '/' }
+  };
+
+  event.waitUntil(self.registration.showNotification(data.title || 'SP IT Notification', options));
+});
+
+// Clicking notification in OS Notification Bar focuses or opens the exact page in PWA
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = event.notification?.data?.url || '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          if ('navigate' in client) {
+            client.navigate(targetUrl).catch(() => {});
+          }
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
   );
 });
 

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const Holiday = require('../models/Holiday');
+const { notifyAllEmployees } = require('../services/notificationService');
 
 // @route   GET api/holidays
 // @desc    Get all holidays
@@ -40,6 +41,13 @@ router.post('/', auth, async (req, res) => {
         });
 
         await holiday.save();
+        await notifyAllEmployees({
+            title: 'New Company Holiday',
+            message: `${holiday.title} has been announced for ${holidayDate.toLocaleDateString('en-IN')}.`,
+            type: 'attendance_status',
+            severity: 'success',
+            onModel: 'Attendance'
+        });
         res.json(holiday);
     } catch (err) {
         console.error(err.message);

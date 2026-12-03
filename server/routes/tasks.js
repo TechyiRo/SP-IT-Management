@@ -3,6 +3,8 @@ const router = express.Router();
 const auth = require('../middleware/auth');
 const Task = require('../models/Task');
 const Notification = require('../models/Notification');
+const User = require('../models/User');
+const { notifyUser, notifyAdmins } = require('../services/notificationService');
 
 // ... (existing imports)
 
@@ -17,17 +19,20 @@ router.post('/', auth, async (req, res) => {
         });
         const task = await newTask.save();
 
-        // Notify Assigned User via WhatsApp
+        // Notify Assigned Users (DB + Background Web Push)
         if (task.assignedTo && task.assignedTo.length > 0) {
-            // ... (keep existing Notification model logic)
-            const notifications = task.assignedTo.map(userId => ({
-                recipient: userId,
-                message: `You have been assigned a new task: "${task.title}"`,
-                type: 'task_assigned',
-                relatedId: task._id,
-                onModel: 'Task'
-            }));
-            await Notification.insertMany(notifications);
+            await Promise.all(
+                task.assignedTo.map(userId =>
+                    notifyUser(userId, {
+                        title: 'New Task Assigned',
+                        message: `You have been assigned a new task: "${task.title}"`,
+                        type: 'task_assigned',
+                        severity: 'info',
+                        relatedId: task._id,
+                        onModel: 'Task'
+                    })
+                )
+            );
         }
 
         res.json(task);
@@ -59,16 +64,34 @@ router.put('/:id', auth, async (req, res) => {
 
         await task.save();
 
-        // Notify on Status Change
-        if (req.body.status && req.body.status !== originalStatus && task.assignedTo && task.assignedTo.length > 0) {
-            const notifications = task.assignedTo.map(userId => ({
-                recipient: userId,
-                message: `Task "${task.title}" status updated to ${task.status}`,
-                type: 'task_updated',
-                relatedId: task._id,
-                onModel: 'Task'
-            }));
-            await Notification.insertMany(notifications);
+        // Notify on Status or Progress Change (Admin <-> Employee)
+        if (req.body.status && req.body.status !== originalStatus) {
+            const actor = await User.findById(req.user.id).select('fullName username role').lean();
+            const actorName = actor?.fullName || actor?.username || 'User';
+
+            if (req.user.role === 'admin' && task.assignedTo && task.assignedTo.length > 0) {
+                await Promise.all(
+                    task.assignedTo.map(userId =>
+                        notifyUser(userId, {
+                            title: `Task ${task.status}`,
+                            message: `Admin updated task "${task.title}" status to ${task.status}.`,
+                            type: 'task_updated',
+                            severity: task.status === 'Completed' ? 'success' : 'info',
+                            relatedId: task._id,
+                            onModel: 'Task'
+                        })
+                    )
+                );
+            } else {
+                await notifyAdmins({
+                    title: `Task Updated: ${task.status}`,
+                    message: `${actorName} updated task "${task.title}" status to ${task.status}.`,
+                    type: 'task_updated',
+                    severity: task.status === 'Completed' ? 'success' : 'info',
+                    relatedId: task._id,
+                    onModel: 'Task'
+                });
+            }
         }
 
         res.json(task);
@@ -171,16 +194,34 @@ router.put('/:id', auth, async (req, res) => {
 
         await task.save();
 
-        // Notify on Status Change
-        if (req.body.status && req.body.status !== originalStatus && task.assignedTo && task.assignedTo.length > 0) {
-            const notifications = task.assignedTo.map(userId => ({
-                recipient: userId,
-                message: `Task "${task.title}" status updated to ${task.status}`,
-                type: 'task_updated',
-                relatedId: task._id,
-                onModel: 'Task'
-            }));
-            await Notification.insertMany(notifications);
+        // Notify on Status or Progress Change (Admin <-> Employee)
+        if (req.body.status && req.body.status !== originalStatus) {
+            const actor = await User.findById(req.user.id).select('fullName username role').lean();
+            const actorName = actor?.fullName || actor?.username || 'User';
+
+            if (req.user.role === 'admin' && task.assignedTo && task.assignedTo.length > 0) {
+                await Promise.all(
+                    task.assignedTo.map(userId =>
+                        notifyUser(userId, {
+                            title: `Task ${task.status}`,
+                            message: `Admin updated task "${task.title}" status to ${task.status}.`,
+                            type: 'task_updated',
+                            severity: task.status === 'Completed' ? 'success' : 'info',
+                            relatedId: task._id,
+                            onModel: 'Task'
+                        })
+                    )
+                );
+            } else {
+                await notifyAdmins({
+                    title: `Task Updated: ${task.status}`,
+                    message: `${actorName} updated task "${task.title}" status to ${task.status}.`,
+                    type: 'task_updated',
+                    severity: task.status === 'Completed' ? 'success' : 'info',
+                    relatedId: task._id,
+                    onModel: 'Task'
+                });
+            }
         }
 
         // Log Activity if status changed
