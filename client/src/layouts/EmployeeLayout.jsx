@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LogOut, Home, UserCheck, CheckSquare, FileText, Package, IndianRupee, MapPin, Palette, Key, MoreHorizontal, X, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, Download } from 'lucide-react';
+import { LogOut, Home, UserCheck, CheckSquare, FileText, Package, IndianRupee, MapPin, Palette, Key, MoreHorizontal, X, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, Download, Bell } from 'lucide-react';
 import clsx from 'clsx';
 import Notifications from '../components/ui/Notifications';
 import { useState, useEffect } from 'react';
@@ -15,6 +15,13 @@ const EmployeeLayout = () => {
     const [gpsStatus, setGpsStatus] = useState('initializing');
     const [gpsErrorMsg, setGpsErrorMsg] = useState('');
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+    const [unreadCount, setUnreadCount] = useState(0);
+
+    useEffect(() => {
+        const onUnread = (e) => setUnreadCount(Number(e.detail || 0));
+        window.addEventListener('spit:unread-count', onUnread);
+        return () => window.removeEventListener('spit:unread-count', onUnread);
+    }, []);
 
     // Sidebar Collapse State (icons-only mode when closed, persisted)
     const [isCollapsed, setIsCollapsed] = useState(() => {
@@ -311,35 +318,36 @@ const EmployeeLayout = () => {
                             ) : null}
                             <span className="relative z-0">{user?.username?.substring(0, 2).toUpperCase()}</span>
                         </div>
-                        <div className="flex flex-col">
-                            <span className="font-bold text-sm text-white leading-tight">Hi, {user?.fullName?.split(' ')[0]} 👋</span>
-                            <span className="text-[10px] text-gray-500 font-medium leading-tight">{user?.designation || 'Employee'}</span>
+                        <div className="flex flex-col min-w-0">
+                            <span className="font-bold text-sm text-white leading-tight truncate">Hi, {user?.fullName?.split(' ')[0]} 👋</span>
+                            <span className="text-[11px] text-slate-200 font-semibold leading-tight truncate">{user?.designation || 'Employee'}</span>
                         </div>
                     </div>
 
                     {/* Right: Status chips */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                         <button 
+                            type="button"
                             onClick={() => setIsThemeModalOpen(true)} 
                             className="mobile-top-chip min-w-[44px] min-h-[44px] p-2"
                             aria-label="Change theme"
                         >
-                            <Palette size={16} className="text-gray-300" />
+                            <Palette size={17} className="text-white" />
                         </button>
                         <div className="mobile-top-chip min-h-[44px] px-3">
-                            <div className={`w-2 h-2 rounded-full ${gpsStatus === 'active' ? 'bg-green-400' : gpsStatus === 'error' ? 'bg-red-400' : 'bg-yellow-400 animate-pulse'}`}></div>
-                            <span className="text-[11px] font-bold text-gray-300">{gpsStatus === 'active' ? 'GPS' : '...'}</span>
+                            <div className={`w-2 h-2 rounded-full ${gpsStatus === 'active' ? 'bg-emerald-400' : gpsStatus === 'error' ? 'bg-rose-400' : 'bg-amber-400 animate-pulse'}`}></div>
+                            <span className="text-[11px] font-bold text-white">{gpsStatus === 'active' ? 'GPS' : '...'}</span>
                         </div>
-                        <Notifications />
+                        <Notifications listenGlobalOpen />
                     </div>
                 </div>
             </div>
 
             {/* ═══════════════════════════════════════════
-                MOBILE BOTTOM NAVIGATION — Fixed, 5 items max
+                MOBILE BOTTOM NAVIGATION — Floating Liquid Glass Dock
             ═══════════════════════════════════════════ */}
-            <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50">
-                <div className="mobile-bottom-nav">
+            <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 px-3 pb-[calc(env(safe-area-inset-bottom,10px)+6px)] pointer-events-none">
+                <div className="mobile-bottom-nav pointer-events-auto">
                     {mobileMainItems.map((item) => {
                         const Icon = item.icon;
                         const isActive = location.pathname === item.path;
@@ -354,12 +362,12 @@ const EmployeeLayout = () => {
                             >
                                 <div className="nav-icon">
                                     <Icon size={20} className={clsx(
-                                        isActive ? "text-indigo-400" : "text-gray-500"
+                                        isActive ? "text-cyan-300" : "text-slate-200"
                                     )} />
                                 </div>
                                 <span className={clsx(
                                     "mobile-nav-label",
-                                    isActive ? "text-indigo-400" : "text-gray-600"
+                                    isActive ? "text-white" : "text-slate-200/90"
                                 )}>
                                     {item.label}
                                 </span>
@@ -369,44 +377,49 @@ const EmployeeLayout = () => {
 
                     {/* More Button — opens overlay with remaining items */}
                     <button
+                        type="button"
                         onClick={() => setIsMobileMenuOpen(true)}
                         className={clsx(
                             "mobile-nav-item",
                             isMobileMenuOpen && "active"
                         )}
                     >
-                        <div className="nav-icon">
-                            <MoreHorizontal size={20} className="text-gray-500" />
+                        <div className="nav-icon relative">
+                            <MoreHorizontal size={20} className={isMobileMenuOpen ? "text-cyan-300" : "text-slate-200"} />
+                            {unreadCount > 0 && (
+                                <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-rose-500 border border-slate-950 animate-pulse" />
+                            )}
                         </div>
-                        <span className="mobile-nav-label text-gray-600">More</span>
+                        <span className={clsx("mobile-nav-label", isMobileMenuOpen ? "text-white" : "text-slate-200/90")}>More</span>
                     </button>
                 </div>
             </nav>
 
             {/* ═══════════════════════════════════════════
-                MOBILE "MORE" MENU — Glass Slide-up Sheet
+                MOBILE "MORE" MENU — Liquid Glass Slide-up Sheet
             ═══════════════════════════════════════════ */}
             {isMobileMenuOpen && (
                 <div className="md:hidden fixed inset-0 z-[60]" onClick={() => setIsMobileMenuOpen(false)}>
                     {/* Backdrop */}
-                    <div className="absolute inset-0 bg-black/70 backdrop-blur-md"></div>
+                    <div className="absolute inset-0 bg-black/65 backdrop-blur-md"></div>
                     
                     {/* Sheet */}
                     <div 
-                        className="absolute bottom-0 left-0 right-0 backdrop-blur-3xl bg-slate-950/90 border-t border-white/15 rounded-t-[2rem] overflow-hidden shadow-[0_-16px_40px_rgba(0,0,0,0.6)] animate-fade-in-up"
+                        className="absolute bottom-0 left-0 right-0 liquid-glass-sheet backdrop-blur-3xl bg-[#0b132b]/88 border-t border-white/25 rounded-t-[2rem] overflow-hidden shadow-[0_-20px_50px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.32)] animate-fade-in-up"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Handle Bar */}
                         <div className="flex justify-center pt-3 pb-1">
-                            <div className="w-12 h-1 bg-white/20 rounded-full"></div>
+                            <div className="w-12 h-1.5 bg-white/30 rounded-full"></div>
                         </div>
 
                         {/* Header */}
-                        <div className="flex justify-between items-center px-6 py-3 border-b border-white/[0.08]">
+                        <div className="flex justify-between items-center px-6 py-3 border-b border-white/15">
                             <h3 className="text-sm font-extrabold text-white tracking-wide uppercase">Quick Access</h3>
                             <button 
+                                type="button"
                                 onClick={() => setIsMobileMenuOpen(false)} 
-                                className="w-11 h-11 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-xl text-slate-400 hover:text-white transition-colors border border-white/10"
+                                className="w-11 h-11 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-xl text-white transition-colors border border-white/20"
                                 aria-label="Close menu"
                             >
                                 <X size={18} />
@@ -414,7 +427,7 @@ const EmployeeLayout = () => {
                         </div>
 
                         {/* Menu Items */}
-                        <div className="px-4 py-3 space-y-2">
+                        <div className="px-4 py-3 space-y-2 max-h-[50dvh] overflow-y-auto custom-scrollbar">
                             {mobileMoreItems.map((item) => {
                                 const Icon = item.icon;
                                 const isActive = location.pathname === item.path;
@@ -423,16 +436,16 @@ const EmployeeLayout = () => {
                                         key={item.path}
                                         to={item.path}
                                         className={clsx(
-                                            "flex items-center gap-3.5 px-4 py-2.5 min-h-[44px] rounded-xl transition-all",
+                                            "flex items-center gap-3.5 px-4 py-2.5 min-h-[48px] rounded-2xl transition-all",
                                             isActive 
-                                                ? "bg-gradient-to-r from-indigo-500/25 to-purple-500/10 text-white border border-indigo-400/30 shadow-[0_0_15px_rgba(99,102,241,0.25)]" 
-                                                : "text-slate-300 hover:bg-white/[0.05] border border-transparent hover:border-white/10"
+                                                ? "bg-gradient-to-r from-indigo-500/35 to-cyan-500/20 text-white border border-cyan-300/40 shadow-[0_0_20px_rgba(99,102,241,0.3)]" 
+                                                : "text-slate-100 bg-white/[0.04] hover:bg-white/[0.1] border border-white/10"
                                         )}
                                     >
-                                        <div className={clsx("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", isActive ? "bg-indigo-500 text-white shadow-md shadow-indigo-500/30" : "bg-white/[0.05] text-slate-400")}>
+                                        <div className={clsx("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", isActive ? "bg-indigo-500 text-white shadow-md shadow-indigo-500/30" : "bg-white/10 text-cyan-200")}>
                                             <Icon size={18} />
                                         </div>
-                                        <span className="font-bold text-xs">{item.label}</span>
+                                        <span className="font-bold text-sm text-white">{item.label}</span>
                                     </Link>
                                 );
                             })}
@@ -442,51 +455,74 @@ const EmployeeLayout = () => {
                                 <Link
                                     to="/employee/salary"
                                     className={clsx(
-                                        "flex items-center gap-3.5 px-4 py-2.5 min-h-[44px] rounded-xl transition-all",
+                                        "flex items-center gap-3.5 px-4 py-2.5 min-h-[48px] rounded-2xl transition-all",
                                         location.pathname === '/employee/salary' 
-                                            ? "bg-gradient-to-r from-indigo-500/25 to-purple-500/10 text-white border border-indigo-400/30 shadow-[0_0_15px_rgba(99,102,241,0.25)]" 
-                                            : "text-slate-300 hover:bg-white/[0.05] border border-transparent hover:border-white/10"
+                                            ? "bg-gradient-to-r from-indigo-500/35 to-cyan-500/20 text-white border border-cyan-300/40 shadow-[0_0_20px_rgba(99,102,241,0.3)]" 
+                                            : "text-slate-100 bg-white/[0.04] hover:bg-white/[0.1] border border-white/10"
                                     )}
                                 >
-                                    <div className={clsx("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", location.pathname === '/employee/salary' ? "bg-indigo-500 text-white shadow-md shadow-indigo-500/30" : "bg-white/[0.05] text-slate-400")}>
+                                    <div className={clsx("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", location.pathname === '/employee/salary' ? "bg-indigo-500 text-white shadow-md shadow-indigo-500/30" : "bg-white/10 text-cyan-200")}>
                                         <IndianRupee size={18} />
                                     </div>
-                                    <span className="font-bold text-xs">My Salary</span>
+                                    <span className="font-bold text-sm text-white">My Salary</span>
                                 </Link>
                             )}
                         </div>
 
                         {/* Actions */}
-                        <div className="px-4 pb-5 pt-2 space-y-2 border-t border-white/[0.08] mt-1">
+                        <div className="px-4 pb-5 pt-2.5 space-y-2 border-t border-white/15 mt-1">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsMobileMenuOpen(false);
+                                    setTimeout(() => window.dispatchEvent(new Event('spit:open-notifications')), 50);
+                                }}
+                                className="w-full flex items-center justify-between px-4 py-2.5 min-h-[48px] rounded-2xl text-white bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 transition-all text-sm font-bold"
+                            >
+                                <div className="flex items-center gap-3.5">
+                                    <div className="w-9 h-9 rounded-xl bg-indigo-500/30 flex items-center justify-center text-cyan-200 shrink-0">
+                                        <Bell size={17} />
+                                    </div>
+                                    <span>Notifications</span>
+                                </div>
+                                {unreadCount > 0 && (
+                                    <span className="px-2.5 py-0.5 rounded-full bg-rose-500 text-white text-xs font-black">
+                                        {unreadCount > 9 ? '9+' : unreadCount}
+                                    </span>
+                                )}
+                            </button>
                             {!(window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true) && (
                                 <button
+                                    type="button"
                                     onClick={() => {
                                         setIsMobileMenuOpen(false);
                                         window.dispatchEvent(new Event('spit:open-install-prompt'));
                                     }}
-                                    className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[44px] rounded-xl text-cyan-300 hover:text-white bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/25 transition-all text-xs font-semibold"
+                                    className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[48px] rounded-2xl text-cyan-200 hover:text-white bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 transition-all text-sm font-bold"
                                 >
-                                    <div className="w-8 h-8 rounded-lg bg-cyan-500/20 flex items-center justify-center text-cyan-300 shrink-0">
-                                        <Download size={16} />
+                                    <div className="w-9 h-9 rounded-xl bg-cyan-500/25 flex items-center justify-center text-cyan-200 shrink-0">
+                                        <Download size={17} />
                                     </div>
                                     <span>Install Mobile App</span>
                                 </button>
                             )}
                             <button
+                                type="button"
                                 onClick={() => { setIsThemeModalOpen(true); setIsMobileMenuOpen(false); }}
-                                className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[44px] rounded-xl text-slate-300 hover:text-white bg-white/[0.03] hover:bg-white/[0.07] border border-white/10 transition-all text-xs font-semibold"
+                                className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[48px] rounded-2xl text-slate-100 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 transition-all text-sm font-bold"
                             >
-                                <div className="w-8 h-8 rounded-lg bg-white/[0.05] flex items-center justify-center text-indigo-400 shrink-0">
-                                    <Palette size={16} />
+                                <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-indigo-300 shrink-0">
+                                    <Palette size={17} />
                                 </div>
                                 <span>Change Theme</span>
                             </button>
                             <button
+                                type="button"
                                 onClick={logout}
-                                className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[44px] rounded-xl text-rose-300 hover:text-rose-200 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 transition-all text-xs font-semibold"
+                                className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[48px] rounded-2xl text-rose-200 hover:text-white bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 transition-all text-sm font-bold"
                             >
-                                <div className="w-8 h-8 rounded-lg bg-rose-500/20 flex items-center justify-center text-rose-400 shrink-0">
-                                    <LogOut size={16} />
+                                <div className="w-9 h-9 rounded-xl bg-rose-500/25 flex items-center justify-center text-rose-300 shrink-0">
+                                    <LogOut size={17} />
                                 </div>
                                 <span>Sign Out</span>
                             </button>

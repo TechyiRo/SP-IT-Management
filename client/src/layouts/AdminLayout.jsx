@@ -21,6 +21,13 @@ const AdminLayout = () => {
     });
     const [scrolled, setScrolled] = useState(false);
     const [currentTime, setCurrentTime] = useState(new Date());
+    const [unreadCount, setUnreadCount] = useState(0);
+
+    useEffect(() => {
+        const onUnread = (e) => setUnreadCount(Number(e.detail || 0));
+        window.addEventListener('spit:unread-count', onUnread);
+        return () => window.removeEventListener('spit:unread-count', onUnread);
+    }, []);
 
     // Admin Theme State
     const [adminTheme, setAdminTheme] = useState(localStorage.getItem('adminTheme') || 'neon');
@@ -239,6 +246,26 @@ const AdminLayout = () => {
                 <div className="p-3 border-t border-white/[0.08] space-y-2.5 bg-white/[0.01]">
                     {!isCollapsed ? (
                         <>
+                            {/* Mobile-only Notifications quick button inside menu drawer */}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsSidebarOpen(false);
+                                    setTimeout(() => window.dispatchEvent(new Event('spit:open-notifications')), 50);
+                                }}
+                                className="lg:hidden w-full flex items-center justify-between py-2.5 px-3 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-white border border-indigo-400/35 text-xs font-bold transition-all"
+                            >
+                                <span className="flex items-center gap-2">
+                                    <Bell size={14} className="text-cyan-300" />
+                                    Notifications
+                                </span>
+                                {unreadCount > 0 && (
+                                    <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black">
+                                        {unreadCount > 9 ? '9+' : unreadCount}
+                                    </span>
+                                )}
+                            </button>
+
                             <div className="glass-card bg-white/[0.03] p-2.5 rounded-2xl border-white/10 hover:border-indigo-500/30 transition-all duration-300 group">
                                 <div className="flex items-center gap-2.5">
                                     <div className="relative w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 p-[1.5px] shadow-lg shadow-indigo-500/25 shrink-0">
@@ -397,7 +424,7 @@ const AdminLayout = () => {
                         </button>
 
                         {/* Live Notifications Dropdown */}
-                        <Notifications />
+                        <Notifications listenGlobalOpen />
                     </div>
                 </header>
 
