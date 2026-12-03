@@ -39,6 +39,11 @@ const AdminLayout = () => {
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
+    // Auto-hide mobile menu drawer on any route change
+    useEffect(() => {
+        setIsSidebarOpen(false);
+    }, [location.pathname]);
+
     // Live clock update
     useEffect(() => {
         const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -111,9 +116,9 @@ const AdminLayout = () => {
                FROSTED GLASS SIDEBAR (COLLAPSIBLE)
             ══════════════════════════════════════════════════ */}
             <aside className={clsx(
-                "fixed inset-y-0 left-0 z-50 flex flex-col transition-all duration-400 ease-in-out",
-                "backdrop-blur-3xl bg-slate-950/70 border-r border-white/10 shadow-[8px_0_36px_rgba(0,0,0,0.55)]",
-                // Mobile open/close
+                "fixed inset-y-0 left-0 z-50 w-[82vw] max-w-[300px] lg:w-auto flex flex-col transition-all duration-300 ease-in-out",
+                "liquid-glass-sheet lg:bg-slate-950/70 backdrop-blur-3xl border-r border-white/20 lg:border-white/10 shadow-[8px_0_36px_rgba(0,0,0,0.55)]",
+                // Mobile open/close (hidden by default until 3-line click)
                 isSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
                 // Desktop collapse width
                 isCollapsed ? "lg:w-20" : "lg:w-72"
@@ -293,7 +298,7 @@ const AdminLayout = () => {
                             
                             <div className="grid grid-cols-2 gap-2">
                                 <button 
-                                    onClick={() => setIsThemeModalOpen(true)} 
+                                    onClick={() => { setIsSidebarOpen(false); setIsThemeModalOpen(true); }} 
                                     className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 hover:text-white transition-all border border-white/10 text-xs font-semibold shadow-sm"
                                     title="Theme Customizer"
                                 >
@@ -301,7 +306,7 @@ const AdminLayout = () => {
                                     <span>Theme</span>
                                 </button>
                                 <button 
-                                    onClick={logout} 
+                                    onClick={() => { setIsSidebarOpen(false); logout(); }} 
                                     className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 hover:text-rose-200 transition-all border border-rose-500/20 text-xs font-semibold shadow-sm"
                                     title="Sign Out"
                                 >

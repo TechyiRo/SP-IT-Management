@@ -48,19 +48,23 @@ const computeQuotationTotals = (items = []) => {
 };
 
 // @route   GET /api/quotations/next-number
-// @desc    Suggest next quotation number
+// @desc    Suggest next quotation or invoice number (?type=Quotation|Invoice)
 // @access  Private
 router.get('/next-number', auth, async (req, res) => {
     try {
+        const docType = req.query.type === 'Invoice' ? 'Invoice' : 'Quotation';
+        const prefix = docType === 'Invoice' ? 'INV' : 'QT';
         const year = new Date().getFullYear();
-        const count = await Quotation.countDocuments();
+        const count = await Quotation.countDocuments(
+            docType === 'Invoice' ? { docType: 'Invoice' } : { docType: { $ne: 'Invoice' } }
+        );
         let seq = count + 1;
-        let candidate = `QT-${year}-${String(seq).padStart(4, '0')}`;
+        let candidate = `${prefix}-${year}-${String(seq).padStart(4, '0')}`;
         while (await Quotation.exists({ quotationNo: candidate })) {
             seq += 1;
-            candidate = `QT-${year}-${String(seq).padStart(4, '0')}`;
+            candidate = `${prefix}-${year}-${String(seq).padStart(4, '0')}`;
         }
-        res.json({ quotationNo: candidate });
+        res.json({ quotationNo: candidate, docType });
     } catch (err) {
         console.error('Next quotation no error:', err);
         res.status(500).json({ msg: 'Server Error' });
@@ -90,31 +94,37 @@ router.get('/', auth, async (req, res) => {
 router.post('/', auth, async (req, res) => {
     try {
         const {
-            quotationNo, date, validUntil, company, clientName,
+            docType, quotationNo, poNumber, date, validUntil, dueDate, company, clientName,
             clientEmail, clientPhone, clientAddress, clientGst,
-            subject, items, terms, notes, status
+            subject, items, terms, notes, status, paymentStatus
         } = req.body;
 
         if (!clientName || !clientName.trim()) {
             return res.status(400).json({ msg: 'Client name is required' });
         }
         if (!Array.isArray(items) || items.length === 0) {
-            return res.status(400).json({ msg: 'At least one quotation item is required' });
+            return res.status(400).json({ msg: 'At least one item is required' });
         }
+
+        const resolvedDocType = docType === 'Invoice' ? 'Invoice' : 'Quotation';
+        const prefix = resolvedDocType === 'Invoice' ? 'INV' : 'QT';
 
         let finalQuotationNo = quotationNo?.trim();
         if (!finalQuotationNo) {
             const year = new Date().getFullYear();
             const count = await Quotation.countDocuments() + 1;
-            finalQuotationNo = `QT-${year}-${String(count).padStart(4, '0')}`;
+            finalQuotationNo = `${prefix}-${year}-${String(count).padStart(4, '0')}`;
         }
 
         const totals = computeQuotationTotals(items);
 
         const quotation = new Quotation({
+            docType: resolvedDocType,
             quotationNo: finalQuotationNo,
+            poNumber: poNumber?.trim() || '',
             date: date || new Date(),
             validUntil: validUntil || undefined,
+            dueDate: dueDate || undefined,
             company: company || undefined,
             clientName: clientName.trim(),
             clientEmail: clientEmail?.trim() || '',
@@ -125,6 +135,7 @@ router.post('/', auth, async (req, res) => {
             ...totals,
             terms: terms || '',
             notes: notes || '',
+            paymentStatus: paymentStatus || 'Unpaid',
             status: status || 'Draft',
             createdBy: req.user.id
         });
@@ -136,7 +147,7 @@ router.post('/', auth, async (req, res) => {
 
         if (req.user.role !== 'admin') {
             await notifyAdmins({
-                title: 'New Quotation Created',
+                title: `New ${resolvedDocType} Created`,
                 message: `${populated.createdBy?.fullName || 'Employee'} created ${populated.quotationNo} for ${populated.clientName} (₹${(populated.grandTotal || 0).toLocaleString('en-IN')}).`,
                 type: 'quotation',
                 severity: 'info',
@@ -168,14 +179,17 @@ router.put('/:id', auth, async (req, res) => {
         }
 
         const {
-            quotationNo, date, validUntil, company, clientName,
+            docType, quotationNo, poNumber, date, validUntil, dueDate, company, clientName,
             clientEmail, clientPhone, clientAddress, clientGst,
-            subject, items, terms, notes, status
+            subject, items, terms, notes, status, paymentStatus
         } = req.body;
 
+        if (docType === 'Quotation' || docType === 'Invoice') quotation.docType = docType;
         if (quotationNo?.trim()) quotation.quotationNo = quotationNo.trim();
+        if (poNumber !== undefined) quotation.poNumber = poNumber.trim();
         if (date) quotation.date = date;
         if (validUntil !== undefined) quotation.validUntil = validUntil || undefined;
+        if (dueDate !== undefined) quotation.dueDate = dueDate || undefined;
         if (company !== undefined) quotation.company = company || undefined;
         if (clientName?.trim()) quotation.clientName = clientName.trim();
         if (clientEmail !== undefined) quotation.clientEmail = clientEmail.trim();
@@ -185,6 +199,7 @@ router.put('/:id', auth, async (req, res) => {
         if (subject !== undefined) quotation.subject = subject.trim();
         if (terms !== undefined) quotation.terms = terms;
         if (notes !== undefined) quotation.notes = notes;
+        if (paymentStatus) quotation.paymentStatus = paymentStatus;
         if (status) quotation.status = status;
 
         if (Array.isArray(items) && items.length > 0) {

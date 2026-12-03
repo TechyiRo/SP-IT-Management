@@ -16,9 +16,16 @@ const QuotationItemSchema = new mongoose.Schema({
 }, { _id: false });
 
 const QuotationSchema = new mongoose.Schema({
+    docType: {
+        type: String,
+        enum: ['Quotation', 'Invoice'],
+        default: 'Quotation'
+    },
     quotationNo: { type: String, required: true, unique: true, trim: true },
+    poNumber: { type: String, default: '', trim: true },
     date: { type: Date, default: Date.now },
     validUntil: { type: Date },
+    dueDate: { type: Date },
     company: { type: mongoose.Schema.Types.ObjectId, ref: 'Company' },
     clientName: { type: String, required: true, trim: true },
     clientEmail: { type: String, default: '', trim: true },
@@ -33,9 +40,14 @@ const QuotationSchema = new mongoose.Schema({
     grandTotal: { type: Number, default: 0 },
     terms: { type: String, default: '' },
     notes: { type: String, default: '' },
+    paymentStatus: {
+        type: String,
+        enum: ['Unpaid', 'Partial', 'Paid'],
+        default: 'Unpaid'
+    },
     status: {
         type: String,
-        enum: ['Draft', 'Sent', 'Approved', 'Rejected'],
+        enum: ['Draft', 'Sent', 'Approved', 'Rejected', 'Paid'],
         default: 'Draft'
     },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }

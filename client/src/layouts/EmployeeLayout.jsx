@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LogOut, Home, UserCheck, CheckSquare, FileText, Package, IndianRupee, MapPin, Palette, Key, MoreHorizontal, X, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, Download, Bell } from 'lucide-react';
+import { LogOut, Home, UserCheck, CheckSquare, FileText, Package, IndianRupee, MapPin, Palette, Key, Menu, X, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, Download, Bell } from 'lucide-react';
 import clsx from 'clsx';
 import Notifications from '../components/ui/Notifications';
 import { useState, useEffect } from 'react';
@@ -113,10 +113,6 @@ const EmployeeLayout = () => {
         ...(user?.permissions?.canAccessResources ? [{ path: '/employee/resources', icon: Package, label: 'Resources' }] : []),
         { path: '/employee/salary', icon: IndianRupee, label: 'Salary' },
     ];
-
-    // Mobile: show only first 4 items in bottom bar, rest in "More" menu
-    const mobileMainItems = allMenuItems.slice(0, 4);
-    const mobileMoreItems = allMenuItems.slice(4);
 
     return (
         <div className={`flex h-screen h-[100dvh] overflow-hidden ${themeParams.bg} relative`}>
@@ -301,40 +297,47 @@ const EmployeeLayout = () => {
             </aside>
 
             {/* ═══════════════════════════════════════════
-                MOBILE TOP BAR
+                MOBILE TOP BAR (PWA — Menu Hidden Until 3-Line Tap)
             ═══════════════════════════════════════════ */}
             <div className="md:hidden fixed top-0 left-0 right-0 z-40 mobile-top-bar">
-                <div className="px-4 py-3 flex justify-between items-center">
-                    {/* Left: Avatar + Name */}
-                    <div className="flex items-center gap-2.5" onClick={() => setIsProfileOpen(true)}>
-                        <div className="relative w-9 h-9 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center text-xs font-bold shadow-lg text-white overflow-hidden border-2 border-white/20 shrink-0">
-                            {user?.profilePicture ? (
-                                <img 
-                                    src={user.profilePicture.startsWith('http') ? user.profilePicture : `${BASE_URL}${user.profilePicture.startsWith('/') ? '' : '/'}${user.profilePicture}`} 
-                                    alt={user?.username} 
-                                    className="w-full h-full object-cover absolute inset-0 z-10"
-                                    onError={(e) => { e.target.style.display='none'; }}
-                                />
-                            ) : null}
-                            <span className="relative z-0">{user?.username?.substring(0, 2).toUpperCase()}</span>
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                            <span className="font-bold text-sm text-white leading-tight truncate">Hi, {user?.fullName?.split(' ')[0]} 👋</span>
-                            <span className="text-[11px] text-slate-200 font-semibold leading-tight truncate">{user?.designation || 'Employee'}</span>
+                <div className="px-3 py-2.5 flex justify-between items-center gap-2">
+                    {/* Left: Three-Line Menu Button + Avatar & Name */}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                        <button
+                            type="button"
+                            onClick={() => setIsMobileMenuOpen(true)}
+                            className="mobile-top-chip min-w-[44px] min-h-[44px] p-2 text-white shrink-0 relative"
+                            aria-label="Open Menu"
+                            title="Open Menu"
+                        >
+                            <Menu size={21} className="text-white" />
+                            {unreadCount > 0 && (
+                                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 border border-slate-950 animate-pulse" />
+                            )}
+                        </button>
+
+                        <div className="flex items-center gap-2 min-w-0 cursor-pointer" onClick={() => setIsProfileOpen(true)}>
+                            <div className="relative w-9 h-9 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center text-xs font-bold shadow-lg text-white overflow-hidden border-2 border-white/25 shrink-0">
+                                {user?.profilePicture ? (
+                                    <img 
+                                        src={user.profilePicture.startsWith('http') ? user.profilePicture : `${BASE_URL}${user.profilePicture.startsWith('/') ? '' : '/'}${user.profilePicture}`} 
+                                        alt={user?.username} 
+                                        className="w-full h-full object-cover absolute inset-0 z-10"
+                                        onError={(e) => { e.target.style.display='none'; }}
+                                    />
+                                ) : null}
+                                <span className="relative z-0">{user?.username?.substring(0, 2).toUpperCase()}</span>
+                            </div>
+                            <div className="flex flex-col min-w-0">
+                                <span className="font-bold text-sm text-white leading-tight truncate">Hi, {user?.fullName?.split(' ')[0]} 👋</span>
+                                <span className="text-[11px] text-slate-200 font-semibold leading-tight truncate">{user?.designation || 'Employee'}</span>
+                            </div>
                         </div>
                     </div>
 
-                    {/* Right: Status chips */}
+                    {/* Right: GPS Status + Notifications */}
                     <div className="flex items-center gap-2 shrink-0">
-                        <button 
-                            type="button"
-                            onClick={() => setIsThemeModalOpen(true)} 
-                            className="mobile-top-chip min-w-[44px] min-h-[44px] p-2"
-                            aria-label="Change theme"
-                        >
-                            <Palette size={17} className="text-white" />
-                        </button>
-                        <div className="mobile-top-chip min-h-[44px] px-3">
+                        <div className="mobile-top-chip min-h-[44px] px-2.5">
                             <div className={`w-2 h-2 rounded-full ${gpsStatus === 'active' ? 'bg-emerald-400' : gpsStatus === 'error' ? 'bg-rose-400' : 'bg-amber-400 animate-pulse'}`}></div>
                             <span className="text-[11px] font-bold text-white">{gpsStatus === 'active' ? 'GPS' : '...'}</span>
                         </div>
@@ -344,153 +347,92 @@ const EmployeeLayout = () => {
             </div>
 
             {/* ═══════════════════════════════════════════
-                MOBILE BOTTOM NAVIGATION — Floating Liquid Glass Dock
-            ═══════════════════════════════════════════ */}
-            <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 px-3 pb-[calc(env(safe-area-inset-bottom,10px)+6px)] pointer-events-none">
-                <div className="mobile-bottom-nav pointer-events-auto">
-                    {mobileMainItems.map((item) => {
-                        const Icon = item.icon;
-                        const isActive = location.pathname === item.path;
-                        return (
-                            <Link
-                                key={item.path}
-                                to={item.path}
-                                className={clsx(
-                                    "mobile-nav-item",
-                                    isActive && "active"
-                                )}
-                            >
-                                <div className="nav-icon">
-                                    <Icon size={20} className={clsx(
-                                        isActive ? "text-cyan-300" : "text-slate-200"
-                                    )} />
-                                </div>
-                                <span className={clsx(
-                                    "mobile-nav-label",
-                                    isActive ? "text-white" : "text-slate-200/90"
-                                )}>
-                                    {item.label}
-                                </span>
-                            </Link>
-                        );
-                    })}
-
-                    {/* More Button — opens overlay with remaining items */}
-                    <button
-                        type="button"
-                        onClick={() => setIsMobileMenuOpen(true)}
-                        className={clsx(
-                            "mobile-nav-item",
-                            isMobileMenuOpen && "active"
-                        )}
-                    >
-                        <div className="nav-icon relative">
-                            <MoreHorizontal size={20} className={isMobileMenuOpen ? "text-cyan-300" : "text-slate-200"} />
-                            {unreadCount > 0 && (
-                                <span className="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-rose-500 border border-slate-950 animate-pulse" />
-                            )}
-                        </div>
-                        <span className={clsx("mobile-nav-label", isMobileMenuOpen ? "text-white" : "text-slate-200/90")}>More</span>
-                    </button>
-                </div>
-            </nav>
-
-            {/* ═══════════════════════════════════════════
-                MOBILE "MORE" MENU — Liquid Glass Slide-up Sheet
+                MOBILE / PWA SLIDE-OUT MENUBAR DRAWER
+                Hidden by default; opens on 3-line click, auto-hides on option select
             ═══════════════════════════════════════════ */}
             {isMobileMenuOpen && (
-                <div className="md:hidden fixed inset-0 z-[60]" onClick={() => setIsMobileMenuOpen(false)}>
+                <div className="md:hidden fixed inset-0 z-[70]" onClick={() => setIsMobileMenuOpen(false)}>
                     {/* Backdrop */}
-                    <div className="absolute inset-0 bg-black/65 backdrop-blur-md"></div>
-                    
-                    {/* Sheet */}
-                    <div 
-                        className="absolute bottom-0 left-0 right-0 liquid-glass-sheet backdrop-blur-3xl bg-[#0b132b]/88 border-t border-white/25 rounded-t-[2rem] overflow-hidden shadow-[0_-20px_50px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.32)] animate-fade-in-up"
+                    <div className="absolute inset-0 bg-slate-950/65 backdrop-blur-md transition-opacity"></div>
+
+                    {/* Liquid Glass Left Drawer */}
+                    <aside
+                        className="absolute inset-y-0 left-0 w-[82vw] max-w-[310px] liquid-glass-sheet backdrop-blur-3xl bg-[#0a1228]/90 border-r border-white/25 flex flex-col shadow-[16px_0_50px_rgba(0,0,0,0.8),inset_0_1px_0_rgba(255,255,255,0.32)] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] animate-fade-in"
                         onClick={(e) => e.stopPropagation()}
                     >
-                        {/* Handle Bar */}
-                        <div className="flex justify-center pt-3 pb-1">
-                            <div className="w-12 h-1.5 bg-white/30 rounded-full"></div>
-                        </div>
-
-                        {/* Header */}
-                        <div className="flex justify-between items-center px-6 py-3 border-b border-white/15">
-                            <h3 className="text-sm font-extrabold text-white tracking-wide uppercase">Quick Access</h3>
-                            <button 
+                        {/* Drawer Header */}
+                        <div className="flex items-center justify-between px-4 py-4 border-b border-white/15 shrink-0">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-white/15 to-white/[0.04] border border-white/25 flex items-center justify-center shadow-inner shrink-0">
+                                    <img src="/logo.png" alt="SP IT Logo" className="w-6 h-6 object-contain" />
+                                </div>
+                                <div className="min-w-0">
+                                    <span className="font-black text-sm tracking-tight text-white block truncate">SP SYSTEMS</span>
+                                    <span className="text-[10px] font-bold text-cyan-200 uppercase tracking-widest block truncate">Employee Menu</span>
+                                </div>
+                            </div>
+                            <button
                                 type="button"
-                                onClick={() => setIsMobileMenuOpen(false)} 
-                                className="w-11 h-11 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-xl text-white transition-colors border border-white/20"
+                                onClick={() => setIsMobileMenuOpen(false)}
+                                className="w-10 h-10 flex items-center justify-center bg-white/10 hover:bg-white/20 rounded-xl text-white transition-colors border border-white/20 shrink-0"
                                 aria-label="Close menu"
                             >
                                 <X size={18} />
                             </button>
                         </div>
 
-                        {/* Menu Items */}
-                        <div className="px-4 py-3 space-y-2 max-h-[50dvh] overflow-y-auto custom-scrollbar">
-                            {mobileMoreItems.map((item) => {
+                        {/* All Navigation Options (Selecting any option closes the drawer) */}
+                        <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1.5 custom-scrollbar">
+                            {allMenuItems.map((item) => {
                                 const Icon = item.icon;
                                 const isActive = location.pathname === item.path;
                                 return (
                                     <Link
                                         key={item.path}
                                         to={item.path}
+                                        onClick={() => setIsMobileMenuOpen(false)}
                                         className={clsx(
-                                            "flex items-center gap-3.5 px-4 py-2.5 min-h-[48px] rounded-2xl transition-all",
-                                            isActive 
-                                                ? "bg-gradient-to-r from-indigo-500/35 to-cyan-500/20 text-white border border-cyan-300/40 shadow-[0_0_20px_rgba(99,102,241,0.3)]" 
+                                            "flex items-center gap-3 px-3.5 py-2.5 min-h-[46px] rounded-2xl transition-all",
+                                            isActive
+                                                ? "bg-gradient-to-r from-indigo-500/40 to-cyan-500/25 text-white border border-cyan-300/45 shadow-[0_6px_20px_rgba(99,102,241,0.3)]"
                                                 : "text-slate-100 bg-white/[0.04] hover:bg-white/[0.1] border border-white/10"
                                         )}
                                     >
-                                        <div className={clsx("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", isActive ? "bg-indigo-500 text-white shadow-md shadow-indigo-500/30" : "bg-white/10 text-cyan-200")}>
+                                        <div className={clsx(
+                                            "w-9 h-9 rounded-xl flex items-center justify-center shrink-0",
+                                            isActive ? "bg-indigo-500 text-white shadow-md shadow-indigo-500/30" : "bg-white/10 text-cyan-200"
+                                        )}>
                                             <Icon size={18} />
                                         </div>
-                                        <span className="font-bold text-sm text-white">{item.label}</span>
+                                        <span className="font-bold text-sm text-white truncate">{item.label}</span>
                                     </Link>
                                 );
                             })}
+                        </nav>
 
-                            {/* Salary always in more */}
-                            {!mobileMoreItems.find(i => i.path === '/employee/salary') && (
-                                <Link
-                                    to="/employee/salary"
-                                    className={clsx(
-                                        "flex items-center gap-3.5 px-4 py-2.5 min-h-[48px] rounded-2xl transition-all",
-                                        location.pathname === '/employee/salary' 
-                                            ? "bg-gradient-to-r from-indigo-500/35 to-cyan-500/20 text-white border border-cyan-300/40 shadow-[0_0_20px_rgba(99,102,241,0.3)]" 
-                                            : "text-slate-100 bg-white/[0.04] hover:bg-white/[0.1] border border-white/10"
-                                    )}
-                                >
-                                    <div className={clsx("w-9 h-9 rounded-xl flex items-center justify-center shrink-0", location.pathname === '/employee/salary' ? "bg-indigo-500 text-white shadow-md shadow-indigo-500/30" : "bg-white/10 text-cyan-200")}>
-                                        <IndianRupee size={18} />
-                                    </div>
-                                    <span className="font-bold text-sm text-white">My Salary</span>
-                                </Link>
-                            )}
-                        </div>
-
-                        {/* Actions */}
-                        <div className="px-4 pb-5 pt-2.5 space-y-2 border-t border-white/15 mt-1">
+                        {/* Drawer Footer Actions */}
+                        <div className="px-3 py-3 space-y-2 border-t border-white/15 shrink-0">
                             <button
                                 type="button"
                                 onClick={() => {
                                     setIsMobileMenuOpen(false);
-                                    setTimeout(() => window.dispatchEvent(new Event('spit:open-notifications')), 50);
+                                    setTimeout(() => window.dispatchEvent(new Event('spit:open-notifications')), 60);
                                 }}
-                                className="w-full flex items-center justify-between px-4 py-2.5 min-h-[48px] rounded-2xl text-white bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 transition-all text-sm font-bold"
+                                className="w-full flex items-center justify-between px-3.5 py-2.5 min-h-[46px] rounded-2xl text-white bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/35 transition-all text-sm font-bold"
                             >
-                                <div className="flex items-center gap-3.5">
-                                    <div className="w-9 h-9 rounded-xl bg-indigo-500/30 flex items-center justify-center text-cyan-200 shrink-0">
-                                        <Bell size={17} />
+                                <div className="flex items-center gap-3">
+                                    <div className="w-8 h-8 rounded-xl bg-indigo-500/30 flex items-center justify-center text-cyan-200 shrink-0">
+                                        <Bell size={16} />
                                     </div>
                                     <span>Notifications</span>
                                 </div>
                                 {unreadCount > 0 && (
-                                    <span className="px-2.5 py-0.5 rounded-full bg-rose-500 text-white text-xs font-black">
+                                    <span className="px-2 py-0.5 rounded-full bg-rose-500 text-white text-xs font-black">
                                         {unreadCount > 9 ? '9+' : unreadCount}
                                     </span>
                                 )}
                             </button>
+
                             {!(window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true) && (
                                 <button
                                     type="button"
@@ -498,46 +440,42 @@ const EmployeeLayout = () => {
                                         setIsMobileMenuOpen(false);
                                         window.dispatchEvent(new Event('spit:open-install-prompt'));
                                     }}
-                                    className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[48px] rounded-2xl text-cyan-200 hover:text-white bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 transition-all text-sm font-bold"
+                                    className="w-full flex items-center gap-3 px-3.5 py-2.5 min-h-[46px] rounded-2xl text-cyan-200 hover:text-white bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 transition-all text-sm font-bold"
                                 >
-                                    <div className="w-9 h-9 rounded-xl bg-cyan-500/25 flex items-center justify-center text-cyan-200 shrink-0">
-                                        <Download size={17} />
+                                    <div className="w-8 h-8 rounded-xl bg-cyan-500/25 flex items-center justify-center text-cyan-200 shrink-0">
+                                        <Download size={16} />
                                     </div>
                                     <span>Install Mobile App</span>
                                 </button>
                             )}
-                            <button
-                                type="button"
-                                onClick={() => { setIsThemeModalOpen(true); setIsMobileMenuOpen(false); }}
-                                className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[48px] rounded-2xl text-slate-100 hover:text-white bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 transition-all text-sm font-bold"
-                            >
-                                <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-indigo-300 shrink-0">
-                                    <Palette size={17} />
-                                </div>
-                                <span>Change Theme</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={logout}
-                                className="w-full flex items-center gap-3.5 px-4 py-2.5 min-h-[48px] rounded-2xl text-rose-200 hover:text-white bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 transition-all text-sm font-bold"
-                            >
-                                <div className="w-9 h-9 rounded-xl bg-rose-500/25 flex items-center justify-center text-rose-300 shrink-0">
-                                    <LogOut size={17} />
-                                </div>
-                                <span>Sign Out</span>
-                            </button>
-                        </div>
 
-                        {/* Safe area spacer */}
-                        <div className="h-[env(safe-area-inset-bottom,0px)]"></div>
-                    </div>
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => { setIsMobileMenuOpen(false); setIsThemeModalOpen(true); }}
+                                    className="flex items-center justify-center gap-2 py-2.5 px-3 min-h-[44px] rounded-2xl text-white bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 transition-all text-xs font-bold"
+                                >
+                                    <Palette size={15} className="text-indigo-300" />
+                                    <span>Theme</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => { setIsMobileMenuOpen(false); logout(); }}
+                                    className="flex items-center justify-center gap-2 py-2.5 px-3 min-h-[44px] rounded-2xl text-rose-200 hover:text-white bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 transition-all text-xs font-bold"
+                                >
+                                    <LogOut size={15} />
+                                    <span>Sign Out</span>
+                                </button>
+                            </div>
+                        </div>
+                    </aside>
                 </div>
             )}
 
             {/* ═══════════════════════════════════════════
                 MAIN CONTENT (BOUNDED & RESPONSIVE)
             ═══════════════════════════════════════════ */}
-            <main className="flex-1 min-w-0 overflow-y-auto pt-[calc(4.75rem+env(safe-area-inset-top,0px))] pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pt-6 md:pb-6 px-3 sm:px-4 md:px-6">
+            <main className="flex-1 min-w-0 overflow-y-auto pt-[calc(4.75rem+env(safe-area-inset-top,0px))] pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] md:pt-6 md:pb-6 px-3 sm:px-4 md:px-6">
                 <div className="min-h-full max-w-7xl mx-auto animate-fade-in-up transition-colors duration-500">
                     <Outlet context={{ currentTheme }} />
                 </div>

@@ -594,7 +594,13 @@
   }
 
   .bg-soft-light h1, .bg-soft-light h2, .bg-soft-light h3,
-  .bg-white h1, .bg-white h2, .bg-white h3 {
+  .bg-white h1, .bg-white h2, .bg-white h3,
+  .liquid-doc-canvas h1, .liquid-doc-canvas h2, .liquid-doc-canvas h3 {
+    text-shadow: none;
+  }
+
+  /* Preserve exact Liquid Glass A4 PDF ink colors on mobile */
+  .liquid-doc-canvas * {
     text-shadow: none;
   }
 }
