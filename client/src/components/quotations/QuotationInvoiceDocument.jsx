@@ -179,11 +179,11 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                 ══════════════════════════════════════════════════ */}
                 <div
                     style={{
-                        background: 'linear-gradient(135deg, #0b142c 0%, #142246 52%, #1d3566 100%)',
-                        borderRadius: '20px',
-                        padding: '20px 24px',
-                        border: '1.5px solid rgba(255, 255, 255, 0.28)',
-                        boxShadow: '0 16px 36px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.3)',
+                        background: 'linear-gradient(135deg, #0b142c 0%, #14244b 52%, #1d366b 100%)',
+                        borderRadius: '18px',
+                        padding: '22px 24px',
+                        border: '1.5px solid rgba(148, 197, 255, 0.35)',
+                        boxShadow: '0 14px 32px rgba(15, 23, 42, 0.18)',
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
@@ -192,29 +192,16 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                         overflow: 'hidden'
                     }}
                 >
-                    {/* Subtle Glass Specular Top Sheen */}
-                    <div
-                        style={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            height: '52%',
-                            background: 'linear-gradient(180deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0) 100%)',
-                            pointerEvents: 'none'
-                        }}
-                    />
-
                     {/* Left: SP IT Logo + Compact Brand Block */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '14px', position: 'relative', zIndex: 1 }}>
                         <div
                             style={{
                                 width: '62px',
                                 height: '62px',
-                                borderRadius: '16px',
-                                background: 'linear-gradient(145deg, rgba(255,255,255,0.98) 0%, rgba(241,245,255,0.90) 100%)',
-                                border: '1.5px solid rgba(255,255,255,0.95)',
-                                boxShadow: '0 8px 20px rgba(0,0,0,0.28), inset 0 1px 0 #ffffff',
+                                borderRadius: '14px',
+                                background: '#ffffff',
+                                border: '1.5px solid rgba(255,255,255,0.9)',
+                                boxShadow: '0 8px 18px rgba(0,0,0,0.22)',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
@@ -231,7 +218,7 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                         </div>
 
                         <div>
-                            <div style={{ fontSize: '19px', fontWeight: 900, letterSpacing: '0.03em', color: '#ffffff', lineHeight: 1.15 }}>
+                            <div style={{ fontSize: '19px', fontWeight: 900, letterSpacing: '0.03em', color: '#ffffff', lineHeight: 1.2 }}>
                                 {COMPANY_INFO.name}
                             </div>
                             <div style={{ fontSize: '10.5px', fontWeight: 600, color: '#cbd5e1', marginTop: '3px', letterSpacing: '0.02em' }}>
@@ -246,32 +233,35 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                     </div>
 
                     {/* Right: Document Type Glass Pill + Metadata */}
-                    <div style={{ textAlign: 'right', position: 'relative', zIndex: 1, flexShrink: 0 }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', textAlign: 'right', position: 'relative', zIndex: 1, flexShrink: 0 }}>
                         <div
                             style={{
-                                display: 'inline-block',
-                                padding: '5px 14px',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                padding: '6px 15px',
                                 borderRadius: '999px',
                                 background: accentBadgeBg,
                                 border: `1px solid ${accentBadgeBorder}`,
                                 color: accentBadgeText,
-                                fontSize: '12px',
+                                fontSize: '11.5px',
                                 fontWeight: 900,
                                 letterSpacing: '0.14em',
                                 textTransform: 'uppercase',
-                                marginBottom: '8px'
+                                lineHeight: 1.1,
+                                marginBottom: '9px'
                             }}
                         >
                             {isInvoice ? 'TAX INVOICE' : 'QUOTATION'}
                         </div>
-                        <div style={{ fontSize: '13px', fontWeight: 800, color: '#ffffff', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
+                        <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#ffffff', lineHeight: 1.2, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
                             {displayDocNo}
                         </div>
-                        <div style={{ fontSize: '10px', color: '#cbd5e1', marginTop: '3px' }}>
+                        <div style={{ fontSize: '10px', color: '#cbd5e1', marginTop: '4px', lineHeight: 1.35 }}>
                             Date: <strong style={{ color: '#ffffff' }}>{formatShortDate(data.date)}</strong>
                         </div>
                         {(isInvoice ? (data.dueDate || data.validUntil) : data.validUntil) && (
-                            <div style={{ fontSize: '10px', color: '#cbd5e1', marginTop: '2px' }}>
+                            <div style={{ fontSize: '10px', color: '#cbd5e1', marginTop: '2px', lineHeight: 1.35 }}>
                                 {isInvoice ? 'Due Date: ' : 'Valid Until: '}
                                 <strong style={{ color: '#ffffff' }}>
                                     {formatShortDate(isInvoice ? (data.dueDate || data.validUntil) : data.validUntil)}
@@ -293,7 +283,7 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                             border: '1.5px solid rgba(255, 255, 255, 0.96)',
                             borderRadius: '16px',
                             padding: '14px 16px',
-                            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff',
+                            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.06)',
                             display: 'flex',
                             flexDirection: 'column',
                             justifyContent: 'space-between',
@@ -380,7 +370,7 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                             border: '1.5px solid rgba(255, 255, 255, 0.96)',
                             borderRadius: '16px',
                             padding: '14px 16px',
-                            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff',
+                            boxShadow: '0 8px 24px rgba(15, 23, 42, 0.06)',
                             display: 'flex',
                             flexDirection: 'column',
                             justifyContent: 'space-between',
@@ -472,7 +462,7 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                         border: '1.5px solid rgba(255, 255, 255, 0.98)',
                         borderRadius: '16px',
                         overflow: 'hidden',
-                        boxShadow: '0 10px 28px rgba(15, 23, 42, 0.07), inset 0 1px 0 #ffffff'
+                        boxShadow: '0 10px 28px rgba(15, 23, 42, 0.07)'
                     }}
                 >
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '10.5px' }}>
@@ -644,7 +634,7 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                             border: '1.5px solid rgba(255, 255, 255, 0.98)',
                             borderRadius: '16px',
                             padding: '15px 16px',
-                            boxShadow: '0 12px 30px rgba(15, 23, 42, 0.08), inset 0 1px 0 #ffffff',
+                            boxShadow: '0 12px 30px rgba(15, 23, 42, 0.08)',
                             display: 'flex',
                             flexDirection: 'column',
                             gap: '8px'
@@ -678,9 +668,9 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                                     ? 'linear-gradient(135deg, #064e3b 0%, #047857 100%)'
                                     : 'linear-gradient(135deg, #0b142c 0%, #1d3a78 100%)',
                                 borderRadius: '12px',
-                                padding: '11px 14px',
-                                border: '1px solid rgba(255,255,255,0.28)',
-                                boxShadow: '0 8px 20px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255,255,255,0.25)',
+                                padding: '12px 15px',
+                                border: '1px solid rgba(148, 197, 255, 0.35)',
+                                boxShadow: '0 8px 20px rgba(15, 23, 42, 0.16)',
                                 display: 'flex',
                                 justifyContent: 'space-between',
                                 alignItems: 'center'
