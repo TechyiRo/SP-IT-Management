@@ -12,6 +12,16 @@ const MaterialCategorySchema = new mongoose.Schema({
         default: '',
         trim: true
     },
+    icon: {
+        type: String,
+        default: '',
+        trim: true
+    },
+    color: {
+        type: String,
+        default: '#06b6d4',
+        trim: true
+    },
     order: {
         type: Number,
         default: 0

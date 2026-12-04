@@ -6,6 +6,7 @@ import MaterialSourcePanel from '../../components/resources/MaterialSourcePanel'
 
 const Resources = () => {
     const [activeTab, setActiveTab] = useState('material_source'); // material_source | products | companies | inventory | tracking
+    const [isInsideMaterialCard, setIsInsideMaterialCard] = useState(false);
     const [products, setProducts] = useState([]);
     const [companies, setCompanies] = useState([]);
     const [inventory, setInventory] = useState([]);
@@ -324,20 +325,24 @@ const Resources = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex justify-between items-center">
-                <h1 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-purple-500">Resource Management</h1>
-            </div>
+            {!(activeTab === 'material_source' && isInsideMaterialCard) && (
+                <>
+                    <div className="flex justify-between items-center">
+                        <h1 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-purple-500">Resource Management</h1>
+                    </div>
 
-            <div className="flex gap-2 border-b border-white/10 overflow-x-auto no-scrollbar">
-                <TabButton id="material_source" label="Material Source" icon={Layers} />
-                <TabButton id="products" label="My Products" icon={Package} />
-                <TabButton id="companies" label="My Companies" icon={Building2} />
-                <TabButton id="inventory" label="Material Inventory" icon={Warehouse} />
-                <TabButton id="tracking" label="Material Tracking" icon={Truck} />
-            </div>
+                    <div className="flex gap-2 border-b border-white/10 overflow-x-auto no-scrollbar">
+                        <TabButton id="material_source" label="Material Source" icon={Layers} />
+                        <TabButton id="products" label="My Products" icon={Package} />
+                        <TabButton id="companies" label="My Companies" icon={Building2} />
+                        <TabButton id="inventory" label="Material Inventory" icon={Warehouse} />
+                        <TabButton id="tracking" label="Material Tracking" icon={Truck} />
+                    </div>
+                </>
+            )}
 
             {activeTab === 'material_source' ? (
-                <MaterialSourcePanel />
+                <MaterialSourcePanel onCategoryViewChange={setIsInsideMaterialCard} />
             ) : (
             <>
             <div className="flex justify-between items-center bg-white/5 p-4 rounded-xl">

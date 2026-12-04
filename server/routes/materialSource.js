@@ -22,6 +22,8 @@ router.get('/overview', auth, async (req, res) => {
                 _id: cat._id,
                 name: cat.name.trim(),
                 description: cat.description || '',
+                icon: cat.icon || '',
+                color: cat.color || '#06b6d4',
                 order: typeof cat.order === 'number' ? cat.order : idx,
                 brands: (cat.brands || []).map(b => ({ name: b.name.trim(), notes: b.notes || '' })),
                 productCount: 0
@@ -39,6 +41,8 @@ router.get('/overview', auth, async (req, res) => {
                     _id: null,
                     name: catName,
                     description: '',
+                    icon: '',
+                    color: '#06b6d4',
                     order: fallbackOrder++,
                     brands: [{ name: brandName, notes: '' }],
                     productCount: 0
@@ -78,7 +82,7 @@ router.get('/overview', auth, async (req, res) => {
 // @access  Private
 router.post('/categories', auth, async (req, res) => {
     try {
-        const { name, description, brands } = req.body;
+        const { name, description, brands, icon, color } = req.body;
         if (!name || !name.trim()) {
             return res.status(400).json({ msg: 'Category name is required' });
         }
@@ -102,6 +106,8 @@ router.post('/categories', auth, async (req, res) => {
         const category = new MaterialCategory({
             name: name.trim(),
             description: description || '',
+            icon: (icon || '').trim(),
+            color: (color || '#06b6d4').trim(),
             order: nextOrder,
             brands: formattedBrands,
             createdBy: req.user.id
@@ -146,6 +152,76 @@ router.post('/categories/brand', auth, async (req, res) => {
         res.json(category);
     } catch (err) {
         console.error('Add brand error:', err);
+        res.status(500).json({ msg: 'Server Error' });
+    }
+});
+
+// @route   PUT /api/material-source/categories/edit
+// @desc    Edit a Main Category Card (rename + color + icon + description) and sync linked products
+// @access  Private
+router.put('/categories/edit', auth, async (req, res) => {
+    try {
+        const { id, originalName, name, description, icon, color } = req.body;
+        const newName = (name || '').trim();
+        if (!newName) {
+            return res.status(400).json({ msg: 'Category name is required' });
+        }
+
+        const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        let catDoc = null;
+        if (id) {
+            catDoc = await MaterialCategory.findById(id);
+        }
+        const lookupName = (originalName || '').trim();
+        if (!catDoc && lookupName) {
+            catDoc = await MaterialCategory.findOne({
+                name: { $regex: new RegExp(`^${escapeRegex(lookupName)}$`, 'i') }
+            });
+        }
+
+        const oldName = catDoc ? catDoc.name : lookupName;
+
+        // Check duplicate category name collision (ignoring current doc)
+        const duplicate = await MaterialCategory.findOne({
+            name: { $regex: new RegExp(`^${escapeRegex(newName)}$`, 'i') },
+            ...(catDoc ? { _id: { $ne: catDoc._id } } : {})
+        });
+        if (duplicate) {
+            return res.status(400).json({ msg: 'Another category with this name already exists' });
+        }
+
+        if (!catDoc) {
+            const maxCat = await MaterialCategory.findOne().sort({ order: -1 }).select('order').lean();
+            const nextOrder = typeof maxCat?.order === 'number' ? maxCat.order + 1 : 0;
+            catDoc = new MaterialCategory({
+                name: newName,
+                description: (description || '').trim(),
+                icon: (icon || '').trim(),
+                color: (color || '#06b6d4').trim(),
+                order: nextOrder,
+                brands: [],
+                createdBy: req.user.id
+            });
+        } else {
+            catDoc.name = newName;
+            if (description !== undefined) catDoc.description = String(description).trim();
+            if (icon !== undefined) catDoc.icon = String(icon).trim();
+            if (color !== undefined) catDoc.color = String(color).trim() || '#06b6d4';
+        }
+
+        await catDoc.save();
+
+        // Sync category name on all linked MaterialProducts if renamed
+        if (oldName && oldName.toLowerCase() !== newName.toLowerCase()) {
+            await MaterialProduct.updateMany(
+                { category: { $regex: new RegExp(`^${escapeRegex(oldName)}$`, 'i') } },
+                { $set: { category: newName } }
+            );
+        }
+
+        res.json(catDoc);
+    } catch (err) {
+        console.error('Edit category error:', err);
         res.status(500).json({ msg: 'Server Error' });
     }
 });

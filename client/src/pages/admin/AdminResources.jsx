@@ -12,6 +12,7 @@ import MaterialSourcePanel from '../../components/resources/MaterialSourcePanel'
 
 const AdminResources = () => {
     const [activeTab, setActiveTab] = useState('material_source'); 
+    const [isInsideMaterialCard, setIsInsideMaterialCard] = useState(false);
     const [products, setProducts] = useState([]);
     const [companies, setCompanies] = useState([]);
     const [inventory, setInventory] = useState([]);
@@ -189,47 +190,51 @@ const AdminResources = () => {
 
     return (
         <div className="space-y-10 pb-32 animate-fade-in relative">
-            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6">
-                <div className="space-y-2">
-                    <div className="flex items-center gap-3">
-                        <div className="p-3 bg-white/5 rounded-2xl border border-white/10 shadow-inner">
-                            <Layers className="w-8 h-8 text-indigo-500" />
+            {!(activeTab === 'material_source' && isInsideMaterialCard) && (
+                <>
+                    <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6">
+                        <div className="space-y-2">
+                            <div className="flex items-center gap-3">
+                                <div className="p-3 bg-white/5 rounded-2xl border border-white/10 shadow-inner">
+                                    <Layers className="w-8 h-8 text-indigo-500" />
+                                </div>
+                                <h1 className="text-4xl font-black text-white tracking-tighter uppercase italic">
+                                    Resource <span className="text-indigo-500 not-italic">Matrix</span>
+                                </h1>
+                            </div>
+                            <p className="text-slate-500 font-bold ml-16 flex items-center gap-2 text-sm">
+                                <Activity className="w-4 h-4 text-indigo-500/50" /> Asset Control Console | Version 4.0.2
+                            </p>
                         </div>
-                        <h1 className="text-4xl font-black text-white tracking-tighter uppercase italic">
-                            Resource <span className="text-indigo-500 not-italic">Matrix</span>
-                        </h1>
+                        
+                        {activeTab !== 'material_source' && (
+                            <button 
+                                onClick={() => {
+                                    setEditingId(null);
+                                    if (activeTab === 'products') { setProductForm({ name: '', serialNumber: '', type: productTypes[0] || '' }); setIsProductModalOpen(true); }
+                                    else if (activeTab === 'companies') { setCompanyForm({ name: '', address: '', type: 'Client', contactPerson: '', email: '', phone: '' }); setIsCompanyModalOpen(true); }
+                                    else if (activeTab === 'inventory') { setInventoryForm({ name: '', quantity: '', vendors: [], variant: '' }); setIsInventoryModalOpen(true); }
+                                    else { setTrackingForm({ company: '', products: [], status: 'On Road', transportation: '', transportationCharges: 0 }); setIsTrackingModalOpen(true); }
+                                }}
+                                className="glass-button flex items-center gap-3 py-4 ml-16 lg:ml-0"
+                            >
+                                <Plus size={20} /> DEPLOY {activeTab.toUpperCase().slice(0, -1)}
+                            </button>
+                        )}
                     </div>
-                    <p className="text-slate-500 font-bold ml-16 flex items-center gap-2 text-sm">
-                        <Activity className="w-4 h-4 text-indigo-500/50" /> Asset Control Console | Version 4.0.2
-                    </p>
-                </div>
-                
-                {activeTab !== 'material_source' && (
-                    <button 
-                        onClick={() => {
-                            setEditingId(null);
-                            if (activeTab === 'products') { setProductForm({ name: '', serialNumber: '', type: productTypes[0] || '' }); setIsProductModalOpen(true); }
-                            else if (activeTab === 'companies') { setCompanyForm({ name: '', address: '', type: 'Client', contactPerson: '', email: '', phone: '' }); setIsCompanyModalOpen(true); }
-                            else if (activeTab === 'inventory') { setInventoryForm({ name: '', quantity: '', vendors: [], variant: '' }); setIsInventoryModalOpen(true); }
-                            else { setTrackingForm({ company: '', products: [], status: 'On Road', transportation: '', transportationCharges: 0 }); setIsTrackingModalOpen(true); }
-                        }}
-                        className="glass-button flex items-center gap-3 py-4 ml-16 lg:ml-0"
-                    >
-                        <Plus size={20} /> DEPLOY {activeTab.toUpperCase().slice(0, -1)}
-                    </button>
-                )}
-            </div>
 
-            <div className="glass-card p-0 flex border-white/5 bg-black/20 overflow-x-auto no-scrollbar">
-                <TabButton id="material_source" label="Material Source" icon={Layers} />
-                <TabButton id="products" label="Assets" icon={Package} />
-                <TabButton id="companies" label="Enterprises" icon={Building2} />
-                <TabButton id="inventory" label="Supplies" icon={Warehouse} />
-                <TabButton id="tracking" label="Logistics" icon={Truck} />
-            </div>
+                    <div className="glass-card p-0 flex border-white/5 bg-black/20 overflow-x-auto no-scrollbar">
+                        <TabButton id="material_source" label="Material Source" icon={Layers} />
+                        <TabButton id="products" label="Assets" icon={Package} />
+                        <TabButton id="companies" label="Enterprises" icon={Building2} />
+                        <TabButton id="inventory" label="Supplies" icon={Warehouse} />
+                        <TabButton id="tracking" label="Logistics" icon={Truck} />
+                    </div>
+                </>
+            )}
 
             {activeTab === 'material_source' ? (
-                <MaterialSourcePanel />
+                <MaterialSourcePanel onCategoryViewChange={setIsInsideMaterialCard} />
             ) : (
             <>
             <div className="glass-card p-6 border-indigo-500/10 shadow-xl group">

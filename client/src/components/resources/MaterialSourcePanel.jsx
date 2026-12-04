@@ -9,8 +9,9 @@ import {
 import { motion } from 'framer-motion';
 import Modal from '../ui/Modal';
 import { useAuth } from '../../context/AuthContext';
+import { MaterialCategoryIcon, CategoryAppearancePicker } from './materialIconRegistry';
 
-const MaterialSourcePanel = () => {
+const MaterialSourcePanel = ({ onCategoryViewChange }) => {
     const { user } = useAuth();
     const navigate = useNavigate();
 
@@ -25,7 +26,8 @@ const MaterialSourcePanel = () => {
 
     // Modals
     const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
-    const [categoryForm, setCategoryForm] = useState({ name: '', description: '', initialBrands: '' });
+    const [editingCategoryTarget, setEditingCategoryTarget] = useState(null); // { id, originalName } when editing
+    const [categoryForm, setCategoryForm] = useState({ name: '', description: '', initialBrands: '', icon: '', color: '#06b6d4' });
 
     const [isBrandModalOpen, setIsBrandModalOpen] = useState(false);
     const [brandForm, setBrandForm] = useState({ categoryName: '', brandName: '', notes: '' });
@@ -58,6 +60,12 @@ const MaterialSourcePanel = () => {
         fetchOverview();
     }, []);
 
+    // Notify parent Resources page so Resource Management header & tabs hide when a Main Card is opened
+    useEffect(() => {
+        onCategoryViewChange?.(Boolean(selectedCategory));
+        return () => onCategoryViewChange?.(false);
+    }, [selectedCategory, onCategoryViewChange]);
+
     const fetchOverview = async () => {
         setLoading(true);
         try {
@@ -81,26 +89,64 @@ const MaterialSourcePanel = () => {
         }
     };
 
-    // Create Category
-    const handleCreateCategory = async (e) => {
+    // Open Add or Edit Main Category Modal
+    const openCreateCategoryModal = () => {
+        setEditingCategoryTarget(null);
+        setCategoryForm({ name: '', description: '', initialBrands: '', icon: '', color: '#06b6d4' });
+        setIsCategoryModalOpen(true);
+    };
+
+    const openEditCategoryModal = (catObj, e) => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        setEditingCategoryTarget({ id: catObj._id || null, originalName: catObj.name });
+        setCategoryForm({
+            name: catObj.name || '',
+            description: catObj.description || '',
+            initialBrands: '',
+            icon: catObj.icon || '',
+            color: catObj.color || '#06b6d4'
+        });
+        setIsCategoryModalOpen(true);
+    };
+
+    // Create or Edit Main Category Card
+    const handleSaveCategory = async (e) => {
         e.preventDefault();
         if (!categoryForm.name.trim()) return;
         setSaving(true);
         try {
-            const brands = categoryForm.initialBrands
-                .split(',')
-                .map(b => b.trim())
-                .filter(Boolean);
-            await api.post('/api/material-source/categories', {
-                name: categoryForm.name.trim(),
-                description: categoryForm.description.trim(),
-                brands
-            });
+            if (editingCategoryTarget) {
+                const newName = categoryForm.name.trim();
+                await api.put('/api/material-source/categories/edit', {
+                    id: editingCategoryTarget.id,
+                    originalName: editingCategoryTarget.originalName,
+                    name: newName,
+                    description: categoryForm.description.trim(),
+                    icon: categoryForm.icon || '',
+                    color: categoryForm.color || '#06b6d4'
+                });
+                if (selectedCategory && selectedCategory.toLowerCase() === editingCategoryTarget.originalName.toLowerCase()) {
+                    setSelectedCategory(newName);
+                }
+            } else {
+                const brands = categoryForm.initialBrands
+                    .split(',')
+                    .map(b => b.trim())
+                    .filter(Boolean);
+                await api.post('/api/material-source/categories', {
+                    name: categoryForm.name.trim(),
+                    description: categoryForm.description.trim(),
+                    icon: categoryForm.icon || '',
+                    color: categoryForm.color || '#06b6d4',
+                    brands
+                });
+            }
             setIsCategoryModalOpen(false);
-            setCategoryForm({ name: '', description: '', initialBrands: '' });
+            setEditingCategoryTarget(null);
+            setCategoryForm({ name: '', description: '', initialBrands: '', icon: '', color: '#06b6d4' });
             await fetchOverview();
         } catch (err) {
-            alert(err.response?.data?.msg || 'Failed to add category');
+            alert(err.response?.data?.msg || 'Failed to save category');
         } finally {
             setSaving(false);
         }
@@ -417,11 +463,19 @@ const MaterialSourcePanel = () => {
                                 <ChevronRight size={16} className="text-slate-600" />
                                 <button
                                     onClick={() => setSelectedBrand(null)}
-                                    className={`text-sm font-black uppercase tracking-wider px-3 py-1.5 rounded-xl transition-colors ${
-                                        !selectedBrand ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30' : 'text-slate-300 hover:text-white'
-                                    }`}
+                                    className="text-sm font-black uppercase tracking-wider px-3 py-1.5 rounded-xl transition-colors flex items-center gap-2 border"
+                                    style={{
+                                        backgroundColor: !selectedBrand ? `${activeCategoryObj?.color || '#06b6d4'}26` : 'rgba(255,255,255,0.04)',
+                                        borderColor: !selectedBrand ? `${activeCategoryObj?.color || '#06b6d4'}55` : 'rgba(255,255,255,0.1)',
+                                        color: !selectedBrand ? (activeCategoryObj?.color || '#67e8f9') : '#e2e8f0'
+                                    }}
                                 >
-                                    {selectedCategory}
+                                    <MaterialCategoryIcon
+                                        iconId={activeCategoryObj?.icon}
+                                        categoryName={selectedCategory}
+                                        size={15}
+                                    />
+                                    <span>{selectedCategory}</span>
                                 </button>
                             </>
                         )}
@@ -440,7 +494,7 @@ const MaterialSourcePanel = () => {
                         {!selectedCategory ? (
                             <>
                                 <button
-                                    onClick={() => setIsCategoryModalOpen(true)}
+                                    onClick={openCreateCategoryModal}
                                     className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-white flex items-center gap-2 transition-all"
                                 >
                                     <FolderPlus size={15} className="text-cyan-400" />
@@ -456,6 +510,16 @@ const MaterialSourcePanel = () => {
                             </>
                         ) : (
                             <>
+                                {activeCategoryObj && (
+                                    <button
+                                        onClick={(e) => openEditCategoryModal(activeCategoryObj, e)}
+                                        className="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-slate-200 hover:text-white flex items-center gap-1.5 transition-all"
+                                        title="Edit Category Name, Color & Icon"
+                                    >
+                                        <Edit3 size={14} className="text-amber-300" />
+                                        <span>Edit Card</span>
+                                    </button>
+                                )}
                                 <button
                                     onClick={() => {
                                         setBrandForm({ categoryName: selectedCategory, brandName: '', notes: '' });
@@ -537,7 +601,7 @@ const MaterialSourcePanel = () => {
                                     <Sparkles size={13} /> Quick Create: Switch
                                 </button>
                                 <button
-                                    onClick={() => setIsCategoryModalOpen(true)}
+                                    onClick={openCreateCategoryModal}
                                     className="glass-button px-5 py-2 text-xs font-bold flex items-center gap-1.5"
                                 >
                                     <Plus size={14} /> Custom Category
@@ -559,6 +623,7 @@ const MaterialSourcePanel = () => {
                                     const canDrag = !searchTerm.trim();
                                     const isDragging = draggedCategory === cat.name;
                                     const isDragOver = dragOverCategory === cat.name && draggedCategory && draggedCategory !== cat.name;
+                                    const cardColor = cat.color || '#06b6d4';
                                     return (
                                         <div
                                             key={cat.name}
@@ -599,18 +664,27 @@ const MaterialSourcePanel = () => {
                                                 setSelectedCategory(cat.name);
                                                 setSelectedBrand(null);
                                             }}
+                                            style={{
+                                                borderColor: isDragOver ? '#22d3ee' : `${cardColor}38`,
+                                                background: isDragOver
+                                                    ? undefined
+                                                    : `linear-gradient(145deg, ${cardColor}14 0%, rgba(15, 23, 42, 0.72) 55%, rgba(8, 13, 28, 0.85) 100%)`
+                                            }}
                                             className={`glass-card glass-card-hover p-6 relative overflow-hidden group cursor-pointer border flex flex-col justify-between transition-all duration-200 ${
                                                 isDragOver
                                                     ? 'border-cyan-400 ring-2 ring-cyan-400/60 scale-[1.02] bg-cyan-500/10'
                                                     : isDragging
-                                                    ? 'opacity-50 scale-[0.98] border-indigo-400/60'
-                                                    : 'border-white/10 hover:border-cyan-400/40'
+                                                    ? 'opacity-50 scale-[0.98]'
+                                                    : ''
                                             }`}
                                         >
-                                            <div className="absolute top-0 right-0 w-36 h-36 bg-gradient-to-br from-indigo-500/15 to-cyan-500/10 blur-2xl -translate-y-1/2 translate-x-1/3 pointer-events-none" />
+                                            <div
+                                                className="absolute top-0 right-0 w-36 h-36 blur-2xl -translate-y-1/2 translate-x-1/3 pointer-events-none rounded-full"
+                                                style={{ backgroundColor: `${cardColor}28` }}
+                                            />
 
                                             <div className="space-y-4">
-                                                <div className="flex items-start justify-between gap-3">
+                                                <div className="flex items-start justify-between gap-2">
                                                     <div className="flex items-center gap-3 min-w-0">
                                                         {canDrag && (
                                                             <div
@@ -625,11 +699,18 @@ const MaterialSourcePanel = () => {
                                                                 <GripVertical size={16} />
                                                             </div>
                                                         )}
-                                                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500/25 via-purple-500/20 to-cyan-500/20 border border-white/15 flex items-center justify-center text-cyan-300 shrink-0 group-hover:scale-105 transition-transform">
-                                                            {cat.name.toLowerCase().includes('firewall') ? <Shield size={22} /> : <Layers size={22} />}
+                                                        <div
+                                                            className="w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-lg"
+                                                            style={{
+                                                                backgroundColor: `${cardColor}22`,
+                                                                borderColor: `${cardColor}55`,
+                                                                color: cardColor
+                                                            }}
+                                                        >
+                                                            <MaterialCategoryIcon iconId={cat.icon} categoryName={cat.name} size={23} />
                                                         </div>
                                                         <div className="min-w-0">
-                                                            <h3 className="text-lg font-black text-white tracking-tight truncate group-hover:text-cyan-300 transition-colors">
+                                                            <h3 className="text-lg font-black text-white tracking-tight truncate transition-colors">
                                                                 {cat.name}
                                                             </h3>
                                                             <span className="text-xs font-semibold text-slate-400">
@@ -637,15 +718,26 @@ const MaterialSourcePanel = () => {
                                                             </span>
                                                         </div>
                                                     </div>
-                                                    {user?.role === 'admin' && cat._id && (
+                                                    <div className="flex items-center gap-1 shrink-0">
                                                         <button
-                                                            onClick={(e) => handleDeleteCategory(cat, e)}
-                                                            className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0"
-                                                            title="Delete Category"
+                                                            type="button"
+                                                            onClick={(e) => openEditCategoryModal(cat, e)}
+                                                            className="p-2 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-amber-500/10 transition-colors"
+                                                            title="Edit Card Name, Color & Icon"
                                                         >
-                                                            <Trash2 size={14} />
+                                                            <Edit3 size={14} />
                                                         </button>
-                                                    )}
+                                                        {user?.role === 'admin' && cat._id && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => handleDeleteCategory(cat, e)}
+                                                                className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                                                                title="Delete Category"
+                                                            >
+                                                                <Trash2 size={14} />
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </div>
 
                                                 {cat.description && (
@@ -665,7 +757,7 @@ const MaterialSourcePanel = () => {
                                                                     className="px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/10 text-[11px] font-bold text-slate-200 flex items-center gap-1.5"
                                                                 >
                                                                     <span>{b.name}</span>
-                                                                    <span className="text-[10px] font-mono text-cyan-400">({b.productCount})</span>
+                                                                    <span className="text-[10px] font-mono" style={{ color: cardColor }}>({b.productCount})</span>
                                                                 </span>
                                                             ))}
                                                         </div>
@@ -677,7 +769,10 @@ const MaterialSourcePanel = () => {
 
                                             <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between text-xs">
                                                 <span className="text-slate-400">Click to open {cat.name}</span>
-                                                <span className="text-cyan-400 font-bold flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                                                <span
+                                                    className="font-bold flex items-center gap-1 group-hover:translate-x-1 transition-transform"
+                                                    style={{ color: cardColor }}
+                                                >
                                                     View List <ChevronRight size={14} />
                                                 </span>
                                             </div>
@@ -1028,32 +1123,38 @@ const MaterialSourcePanel = () => {
                 </div>
             )}
 
-            {/* Modal: Add Category */}
-            <Modal isOpen={isCategoryModalOpen} onClose={() => setIsCategoryModalOpen(false)} title="Add Material Category">
-                <form onSubmit={handleCreateCategory} className="space-y-4">
+            {/* Modal: Add / Edit Main Category Card (Name + Color + 1,700+ Icons) */}
+            <Modal
+                isOpen={isCategoryModalOpen}
+                onClose={() => { setIsCategoryModalOpen(false); setEditingCategoryTarget(null); }}
+                title={editingCategoryTarget ? `Edit Card: ${editingCategoryTarget.originalName}` : 'Add Material Category'}
+            >
+                <form onSubmit={handleSaveCategory} className="space-y-4">
                     <div>
-                        <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">Category Name *</label>
+                        <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">Main Card Name *</label>
                         <input
                             required
                             type="text"
-                            placeholder="e.g. Firewall, Switch, Router, Server"
+                            placeholder="e.g. Firewall, Access Point, Switch, Face Access, CCTV Camera, OS..."
                             value={categoryForm.name}
                             onChange={e => setCategoryForm({ ...categoryForm, name: e.target.value })}
                             className="glass-input w-full py-2.5 px-3 text-sm"
                         />
                     </div>
-                    <div>
-                        <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">
-                            Company / Brand Sub-Cards (comma separated)
-                        </label>
-                        <input
-                            type="text"
-                            placeholder="e.g. SonicWall, Fortinet, Sophos"
-                            value={categoryForm.initialBrands}
-                            onChange={e => setCategoryForm({ ...categoryForm, initialBrands: e.target.value })}
-                            className="glass-input w-full py-2.5 px-3 text-sm"
-                        />
-                    </div>
+                    {!editingCategoryTarget && (
+                        <div>
+                            <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">
+                                Company / Brand Sub-Cards (comma separated)
+                            </label>
+                            <input
+                                type="text"
+                                placeholder="e.g. SonicWall, Fortinet, Sophos"
+                                value={categoryForm.initialBrands}
+                                onChange={e => setCategoryForm({ ...categoryForm, initialBrands: e.target.value })}
+                                className="glass-input w-full py-2.5 px-3 text-sm"
+                            />
+                        </div>
+                    )}
                     <div>
                         <label className="block text-xs font-bold text-slate-400 uppercase mb-1.5">Description (Optional)</label>
                         <textarea
@@ -1064,12 +1165,26 @@ const MaterialSourcePanel = () => {
                             className="glass-input w-full p-3 text-sm resize-none"
                         />
                     </div>
+
+                    {/* Color Palette + 1,700+ Searchable IT / OS / Hardware Icons */}
+                    <CategoryAppearancePicker
+                        icon={categoryForm.icon}
+                        color={categoryForm.color}
+                        previewName={categoryForm.name}
+                        onChangeIcon={(nextIcon) => setCategoryForm(prev => ({ ...prev, icon: nextIcon }))}
+                        onChangeColor={(nextColor) => setCategoryForm(prev => ({ ...prev, color: nextColor }))}
+                    />
+
                     <div className="flex justify-end gap-3 pt-2 border-t border-white/10">
-                        <button type="button" onClick={() => setIsCategoryModalOpen(false)} className="px-4 py-2 text-xs font-bold text-slate-400 hover:text-white">
+                        <button
+                            type="button"
+                            onClick={() => { setIsCategoryModalOpen(false); setEditingCategoryTarget(null); }}
+                            className="px-4 py-2 text-xs font-bold text-slate-400 hover:text-white"
+                        >
                             Cancel
                         </button>
                         <button type="submit" disabled={saving} className="glass-button px-5 py-2.5 text-xs font-bold">
-                            {saving ? 'Saving...' : 'Create Category'}
+                            {saving ? 'Saving...' : editingCategoryTarget ? 'Save Changes' : 'Create Category'}
                         </button>
                     </div>
                 </form>
