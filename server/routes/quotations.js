@@ -72,12 +72,11 @@ router.get('/next-number', auth, async (req, res) => {
 });
 
 // @route   GET /api/quotations
-// @desc    Get quotations (Admin gets all; Employee gets their own)
+// @desc    Get all quotations & invoices (shared across Admin & all Employees)
 // @access  Private
 router.get('/', auth, async (req, res) => {
     try {
-        const filter = req.user.role === 'admin' ? {} : { createdBy: req.user.id };
-        const quotations = await Quotation.find(filter)
+        const quotations = await Quotation.find({})
             .populate('company', 'name email phone address contactPerson')
             .populate('createdBy', 'fullName designation')
             .sort({ createdAt: -1 });
@@ -167,16 +166,12 @@ router.post('/', auth, async (req, res) => {
 });
 
 // @route   PUT /api/quotations/:id
-// @desc    Update a quotation
+// @desc    Update a quotation or invoice (shared edit access for Admin & all Employees)
 // @access  Private
 router.put('/:id', auth, async (req, res) => {
     try {
         const quotation = await Quotation.findById(req.params.id);
         if (!quotation) return res.status(404).json({ msg: 'Quotation not found' });
-
-        if (req.user.role !== 'admin' && quotation.createdBy.toString() !== req.user.id) {
-            return res.status(403).json({ msg: 'Not authorized' });
-        }
 
         const {
             docType, quotationNo, poNumber, date, validUntil, dueDate, company, clientName,
@@ -227,14 +222,26 @@ router.put('/:id', auth, async (req, res) => {
             });
         } else if (req.user.role !== 'admin') {
             const actor = await User.findById(req.user.id).select('fullName').lean();
+            const docLabel = quotation.docType === 'Invoice' ? 'Invoice' : 'Quotation';
             await notifyAdmins({
-                title: 'Quotation Updated',
+                title: `${docLabel} Updated`,
                 message: `${actor?.fullName || 'Employee'} updated ${quotation.quotationNo} (${quotation.clientName}) — ${quotation.status}.`,
                 type: 'quotation',
                 severity: 'info',
                 relatedId: quotation._id,
                 onModel: 'Quotation'
             });
+            // Also notify original creator if another teammate edited their document
+            if (quotation.createdBy && quotation.createdBy.toString() !== req.user.id) {
+                await notifyUser(quotation.createdBy, {
+                    title: `${docLabel} Updated by Teammate`,
+                    message: `${actor?.fullName || 'Teammate'} edited ${quotation.quotationNo} (${quotation.clientName}).`,
+                    type: 'quotation',
+                    severity: 'info',
+                    relatedId: quotation._id,
+                    onModel: 'Quotation'
+                });
+            }
         }
 
         res.json(populated);

@@ -689,9 +689,16 @@ const Quotations = () => {
                             </div>
 
                             <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-2">
-                                <span className="text-[11px] text-slate-400">
-                                    {new Date(q.date).toLocaleDateString()}
-                                </span>
+                                <div className="min-w-0">
+                                    <span className="text-[11px] text-slate-400 block">
+                                        {new Date(q.date).toLocaleDateString()}
+                                    </span>
+                                    {q.createdBy?.fullName && (
+                                        <span className="text-[10px] text-cyan-300/90 font-semibold truncate block">
+                                            By {q.createdBy.fullName}
+                                        </span>
+                                    )}
+                                </div>
                                 <div className="flex items-center gap-1">
                                     <button
                                         type="button"

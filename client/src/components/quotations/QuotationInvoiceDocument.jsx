@@ -116,13 +116,13 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
             className="liquid-doc-canvas"
             style={{
                 width: '794px',
-                minHeight: '1122px',
+                minHeight: '1090px',
                 background: 'linear-gradient(155deg, #eaf1ff 0%, #f7f9fe 48%, #edf2fb 100%)',
                 position: 'relative',
                 overflow: 'hidden',
                 fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
                 color: '#0f172a',
-                padding: '28px 30px 26px 30px',
+                padding: '22px 26px 20px 26px',
                 boxSizing: 'border-box',
                 display: 'flex',
                 flexDirection: 'column',
@@ -173,7 +173,7 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
             />
 
             {/* Main Content Wrapper */}
-            <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', gap: '13px' }}>
                 {/* ══════════════════════════════════════════════════
                     1. LIQUID GLASS HEADER BANNER (WITH SP IT LOGO)
                 ══════════════════════════════════════════════════ */}
@@ -181,7 +181,7 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                     style={{
                         background: 'linear-gradient(135deg, #0b142c 0%, #14244b 52%, #1d366b 100%)',
                         borderRadius: '18px',
-                        padding: '22px 24px',
+                        padding: '18px 22px',
                         border: '1.5px solid rgba(148, 197, 255, 0.35)',
                         boxShadow: '0 14px 32px rgba(15, 23, 42, 0.18)',
                         display: 'flex',
@@ -235,11 +235,13 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                     {/* Right: Document Type Glass Pill + Metadata */}
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', textAlign: 'right', position: 'relative', zIndex: 1, flexShrink: 0 }}>
                         <div
+                            data-pdf-pill="lg"
                             style={{
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
-                                padding: '6px 15px',
+                                height: '28px',
+                                padding: '0 16px',
                                 borderRadius: '999px',
                                 background: accentBadgeBg,
                                 border: `1px solid ${accentBadgeBorder}`,
@@ -248,11 +250,13 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                                 fontWeight: 900,
                                 letterSpacing: '0.14em',
                                 textTransform: 'uppercase',
-                                lineHeight: 1.1,
-                                marginBottom: '9px'
+                                lineHeight: 1,
+                                marginBottom: '8px'
                             }}
                         >
-                            {isInvoice ? 'TAX INVOICE' : 'QUOTATION'}
+                            <span data-pdf-pill-text="lg" style={{ display: 'inline-block', lineHeight: 1 }}>
+                                {isInvoice ? 'TAX INVOICE' : 'QUOTATION'}
+                            </span>
                         </div>
                         <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#ffffff', lineHeight: 1.2, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
                             {displayDocNo}
@@ -316,48 +320,60 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', paddingTop: '6px', borderTop: '1px solid rgba(148, 163, 184, 0.22)' }}>
                             {data.clientPhone && (
                                 <span
+                                    data-pdf-pill="sm"
                                     style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
                                         fontSize: '9.5px',
                                         fontWeight: 600,
                                         color: '#334155',
                                         background: 'rgba(226, 232, 240, 0.55)',
                                         border: '1px solid rgba(203, 213, 225, 0.8)',
                                         borderRadius: '8px',
-                                        padding: '3px 8px'
+                                        padding: '4px 8px',
+                                        lineHeight: 1.1
                                     }}
                                 >
-                                    Phone: {data.clientPhone}
+                                    <span data-pdf-pill-text="sm">Phone: {data.clientPhone}</span>
                                 </span>
                             )}
                             {data.clientEmail && (
                                 <span
+                                    data-pdf-pill="sm"
                                     style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
                                         fontSize: '9.5px',
                                         fontWeight: 600,
                                         color: '#334155',
                                         background: 'rgba(226, 232, 240, 0.55)',
                                         border: '1px solid rgba(203, 213, 225, 0.8)',
                                         borderRadius: '8px',
-                                        padding: '3px 8px'
+                                        padding: '4px 8px',
+                                        lineHeight: 1.1
                                     }}
                                 >
-                                    Email: {data.clientEmail}
+                                    <span data-pdf-pill-text="sm">Email: {data.clientEmail}</span>
                                 </span>
                             )}
                             {data.clientGst && (
                                 <span
+                                    data-pdf-pill="sm"
                                     style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
                                         fontSize: '9.5px',
                                         fontWeight: 700,
                                         color: '#1e293b',
                                         background: 'rgba(59, 130, 246, 0.10)',
                                         border: '1px solid rgba(59, 130, 246, 0.28)',
                                         borderRadius: '8px',
-                                        padding: '3px 8px',
+                                        padding: '4px 8px',
+                                        lineHeight: 1.1,
                                         fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace'
                                     }}
                                 >
-                                    GSTIN: {data.clientGst}
+                                    <span data-pdf-pill-text="sm">GSTIN: {data.clientGst}</span>
                                 </span>
                             )}
                         </div>
@@ -383,12 +399,16 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                                     Issued From
                                 </span>
                                 <span
+                                    data-pdf-pill="sm"
                                     style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
                                         fontSize: '9px',
                                         fontWeight: 800,
                                         textTransform: 'uppercase',
                                         letterSpacing: '0.08em',
-                                        padding: '2px 9px',
+                                        padding: '4px 10px',
+                                        lineHeight: 1,
                                         borderRadius: '999px',
                                         background: isInvoice
                                             ? (data.paymentStatus === 'Paid' ? 'rgba(16,185,129,0.16)' : 'rgba(245,158,11,0.16)')
@@ -401,7 +421,9 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                                             : 'rgba(59,130,246,0.32)'}`
                                     }}
                                 >
-                                    {isInvoice ? (data.paymentStatus || 'Unpaid') : (data.status || 'Draft')}
+                                    <span data-pdf-pill-text="sm">
+                                        {isInvoice ? (data.paymentStatus || 'Unpaid') : (data.status || 'Draft')}
+                                    </span>
                                 </span>
                             </div>
                             <div style={{ fontSize: '10.5px', color: '#475569', lineHeight: 1.48 }}>
@@ -571,7 +593,7 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                 {/* ══════════════════════════════════════════════════
                     4. TERMS / NOTES + LIQUID GLASS TOTALS CARD
                 ══════════════════════════════════════════════════ */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1.22fr 1fr', gap: '14px', alignItems: 'start' }}>
+                <div data-pdf-keep-together="true" style={{ display: 'grid', gridTemplateColumns: '1.22fr 1fr', gap: '14px', alignItems: 'start' }}>
                     {/* Left: Amount in Words + Terms & Conditions */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                         <div
@@ -694,11 +716,12 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                 5. AUTHORIZED SIGNATORY & FOOTER STRIP
             ══════════════════════════════════════════════════ */}
             <div
+                data-pdf-keep-together="true"
                 style={{
                     position: 'relative',
                     zIndex: 1,
-                    marginTop: '24px',
-                    paddingTop: '14px',
+                    marginTop: '14px',
+                    paddingTop: '10px',
                     borderTop: '1.5px solid rgba(148, 163, 184, 0.30)',
                     display: 'flex',
                     justifyContent: 'space-between',
@@ -719,7 +742,7 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                     </div>
                 </div>
 
-                <div style={{ textAlign: 'center', minWidth: '205px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <div style={{ textAlign: 'center', minWidth: '195px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                     <div style={{ fontSize: '10px', fontWeight: 800, color: '#0f172a', marginBottom: '2px' }}>
                         For {COMPANY_INFO.name}
                     </div>
@@ -728,12 +751,12 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                         alt="SP IT Authorized Signature & Stamp"
                         crossOrigin="anonymous"
                         style={{
-                            height: '82px',
+                            height: '72px',
                             width: 'auto',
-                            maxWidth: '190px',
+                            maxWidth: '175px',
                             objectFit: 'contain',
                             display: 'block',
-                            margin: '2px 0 -4px 0'
+                            margin: '0 0 -2px 0'
                         }}
                     />
                     <div style={{ width: '100%', borderTop: '1px solid #64748b', paddingTop: '4px', fontSize: '9.5px', fontWeight: 700, color: '#475569' }}>
