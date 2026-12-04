@@ -1,9 +1,10 @@
-const CACHE_NAME = 'sp-it-pwa-v6';
+const CACHE_NAME = 'sp-it-pwa-v7';
 const STATIC_SHELL = [
   '/',
   '/manifest.webmanifest',
   '/logo.png',
   '/sp-it-logo.png',
+  '/sp-it-signature.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png'

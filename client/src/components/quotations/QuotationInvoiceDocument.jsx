@@ -715,15 +715,28 @@ const QuotationInvoiceDocument = forwardRef(({ data, modeOverride = null }, ref)
                     />
                     <div style={{ fontSize: '9.5px', color: '#475569', lineHeight: 1.4 }}>
                         <div style={{ fontWeight: 800, color: '#0f172a' }}>Thank you for your business!</div>
-                        <div>This is a computer-generated {isInvoice ? 'tax invoice' : 'quotation'} • {COMPANY_INFO.website}</div>
+                        <div>Officially authorized {isInvoice ? 'tax invoice' : 'quotation'} • {COMPANY_INFO.website}</div>
                     </div>
                 </div>
 
-                <div style={{ textAlign: 'right', minWidth: '190px' }}>
-                    <div style={{ fontSize: '10px', fontWeight: 800, color: '#0f172a', marginBottom: '26px' }}>
+                <div style={{ textAlign: 'center', minWidth: '205px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                    <div style={{ fontSize: '10px', fontWeight: 800, color: '#0f172a', marginBottom: '2px' }}>
                         For {COMPANY_INFO.name}
                     </div>
-                    <div style={{ borderTop: '1px solid #64748b', paddingTop: '4px', fontSize: '9.5px', fontWeight: 700, color: '#475569' }}>
+                    <img
+                        src="/sp-it-signature.png"
+                        alt="SP IT Authorized Signature & Stamp"
+                        crossOrigin="anonymous"
+                        style={{
+                            height: '82px',
+                            width: 'auto',
+                            maxWidth: '190px',
+                            objectFit: 'contain',
+                            display: 'block',
+                            margin: '2px 0 -4px 0'
+                        }}
+                    />
+                    <div style={{ width: '100%', borderTop: '1px solid #64748b', paddingTop: '4px', fontSize: '9.5px', fontWeight: 700, color: '#475569' }}>
                         Authorized Signatory
                     </div>
                 </div>
