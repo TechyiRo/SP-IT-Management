@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { LogOut, Home, UserCheck, CheckSquare, FileText, Package, IndianRupee, MapPin, Palette, Key, Menu, X, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, Download, Bell } from 'lucide-react';
+import { LogOut, Home, UserCheck, CheckSquare, FileText, Package, IndianRupee, MapPin, Palette, Key, Menu, X, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, Download, Bell, AlarmClock } from 'lucide-react';
 import clsx from 'clsx';
 import Notifications from '../components/ui/Notifications';
 import { useState, useEffect } from 'react';
@@ -109,6 +109,7 @@ const EmployeeLayout = () => {
         { path: '/employee/tasks', icon: CheckSquare, label: 'Tasks' },
         { path: '/employee/work-log', icon: FileText, label: 'Work Log' },
         { path: '/employee/quotations', icon: FileSpreadsheet, label: 'Quotations' },
+        { path: '/employee/reminders', icon: AlarmClock, label: 'Reminders' },
         ...(user?.permissions?.canManagePasswords ? [{ path: '/employee/password-manager', icon: Key, label: 'Passwords' }] : []),
         ...(user?.permissions?.canAccessResources ? [{ path: '/employee/resources', icon: Package, label: 'Resources' }] : []),
         { path: '/employee/salary', icon: IndianRupee, label: 'Salary' },

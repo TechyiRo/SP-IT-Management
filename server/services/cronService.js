@@ -97,6 +97,17 @@ const markAbsentsForDate = async (targetDate) => {
 };
 
 const initializeCronJobs = () => {
+    const { processDueReminders } = require('./reminderScheduler');
+
+    // Run every minute to fire scheduled Reminder notifications (In-App + OS Push Bar)
+    cron.schedule('* * * * *', async () => {
+        try {
+            await processDueReminders();
+        } catch (error) {
+            console.error('[Cron Reminder Error]:', error.message);
+        }
+    });
+
     // Run every day at 11:50 PM IST
     cron.schedule('50 23 * * *', async () => {
         console.log('[Cron] Running daily attendance check...');

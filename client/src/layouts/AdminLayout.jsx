@@ -6,7 +6,7 @@ import {
     FileText, LogOut, Menu, X, IndianRupee, Activity, 
     MapPin, Palette, Key, Shield, Bell, ChevronRight, 
     Settings, Zap, Globe, Sparkles, Clock, Calendar,
-    ChevronLeft, PanelLeftClose, PanelLeftOpen, FileSpreadsheet
+    ChevronLeft, PanelLeftClose, PanelLeftOpen, FileSpreadsheet, AlarmClock
 } from 'lucide-react';
 import clsx from 'clsx';
 import ThemeSelectionModal, { ADMIN_THEMES } from '../components/ui/ThemeSelectionModal';
@@ -82,6 +82,7 @@ const AdminLayout = () => {
         { group: 'Operations', items: [
             { path: '/admin/attendance', icon: UserCheck, label: 'Attendance' },
             { path: '/admin/tasks', icon: CheckSquare, label: 'Task Console' },
+            { path: '/admin/reminders', icon: AlarmClock, label: 'Reminders' },
             { path: '/admin/payroll', icon: IndianRupee, label: 'Payroll' },
         ]},
         { group: 'Logistics & Fleet', items: [

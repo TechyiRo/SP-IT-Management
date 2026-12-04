@@ -66,6 +66,7 @@ const resolveNotificationUrl = (role, onModel, relatedId) => {
     if (onModel === 'Payroll') return isAdmin ? '/admin/payroll' : '/employee/salary';
     if (onModel === 'Quotation') return `${prefix}/quotations`;
     if (onModel === 'WorkLog') return isAdmin ? '/admin/work-details' : '/employee/work-log';
+    if (onModel === 'Reminder') return `${prefix}/reminders`;
     return prefix;
 };
 

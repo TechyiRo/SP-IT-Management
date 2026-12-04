@@ -4,6 +4,7 @@ const auth = require('../middleware/auth');
 const Notification = require('../models/Notification');
 const PushSubscription = require('../models/PushSubscription');
 const { getVapidPublicKey, sendPushToUser } = require('../services/notificationService');
+const { processDueReminders } = require('../services/reminderScheduler');
 
 // @route   GET api/notifications/vapid-public-key
 // @desc    Get VAPID public key for Web Push subscription
@@ -91,6 +92,7 @@ router.post('/test-push', auth, async (req, res) => {
 // @access  Private
 router.get('/', auth, async (req, res) => {
     try {
+        await processDueReminders().catch(() => {});
         const notifications = await Notification.find({ recipient: req.user.id })
             .sort({ createdAt: -1 })
             .limit(40);

@@ -30,6 +30,7 @@ import EmployeePasswordManager from './pages/employee/PasswordManager';
 import EmployeeResources from './pages/employee/Resources';
 import MySalary from './pages/employee/MySalary';
 import Quotations from './pages/shared/Quotations';
+import Reminders from './pages/shared/Reminders';
 import PwaInstallPrompt from './components/ui/PwaInstallPrompt';
 
 const ProtectedRoute = ({ children, allowedRole }) => {
@@ -78,6 +79,7 @@ const AppRoutes = () => {
         <Route path="payroll" element={<Payroll />} />
         <Route path="password-manager" element={<PasswordManager />} />
         <Route path="quotations" element={<Quotations />} />
+        <Route path="reminders" element={<Reminders />} />
       </Route>
 
       {/* Employee Routes */}
@@ -92,6 +94,7 @@ const AppRoutes = () => {
         <Route path="tasks/:id" element={<TaskDetails />} />
         <Route path="work-log" element={<EmployeeWorkLog />} />
         <Route path="quotations" element={<Quotations />} />
+        <Route path="reminders" element={<Reminders />} />
         <Route path="password-manager" element={<EmployeePasswordManager />} />
         <Route path="resources" element={
           user?.permissions?.canAccessResources ? <EmployeeResources /> : <Navigate to="/employee" replace />

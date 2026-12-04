@@ -37,6 +37,7 @@ const NotificationSchema = new mongoose.Schema({
             'location_verified',
             'payroll',
             'quotation',
+            'reminder',
             'general'
         ],
         default: 'general'
@@ -47,7 +48,7 @@ const NotificationSchema = new mongoose.Schema({
     },
     onModel: {
         type: String,
-        enum: ['Task', 'Attendance', 'Payroll', 'Quotation', 'WorkLog']
+        enum: ['Task', 'Attendance', 'Payroll', 'Quotation', 'WorkLog', 'Reminder']
     }
 }, { timestamps: true });
 

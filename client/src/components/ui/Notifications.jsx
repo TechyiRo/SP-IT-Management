@@ -124,6 +124,7 @@ const Notifications = ({ listenGlobalOpen = false }) => {
                             newest.onModel === 'Payroll' ? (isAdmin ? '/admin/payroll' : '/employee/salary') :
                             newest.onModel === 'Quotation' ? `${prefix}/quotations` :
                             newest.onModel === 'WorkLog' ? (isAdmin ? '/admin/work-details' : '/employee/work-log') :
+                            newest.onModel === 'Reminder' ? `${prefix}/reminders` :
                             prefix;
 
                         if (document.hidden) {
@@ -210,6 +211,8 @@ const Notifications = ({ listenGlobalOpen = false }) => {
             navigate(`${prefix}/quotations`);
         } else if (notif.onModel === 'WorkLog') {
             navigate(isAdmin ? '/admin/work-details' : '/employee/work-log');
+        } else if (notif.onModel === 'Reminder') {
+            navigate(`${prefix}/reminders`);
         }
     };
 

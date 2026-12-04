@@ -44,6 +44,7 @@ app.use('/api/prices', require('./routes/prices'));
 app.use('/api/holidays', require('./routes/holidays'));
 app.use('/api/material-source', require('./routes/materialSource'));
 app.use('/api/quotations', require('./routes/quotations'));
+app.use('/api/reminders', require('./routes/reminders'));
 app.get('/', (req, res) => {
     res.send('SP IT Management API Running');
 });
