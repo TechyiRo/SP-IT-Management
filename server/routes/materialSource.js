@@ -10,23 +10,25 @@ const MaterialProduct = require('../models/MaterialProduct');
 router.get('/overview', auth, async (req, res) => {
     try {
         const [categories, products] = await Promise.all([
-            MaterialCategory.find().sort({ name: 1 }).lean(),
+            MaterialCategory.find().sort({ order: 1, name: 1 }).lean(),
             MaterialProduct.find().populate('addedBy', 'fullName').sort({ category: 1, brand: 1, name: 1 }).lean()
         ]);
 
         // Merge categories/brands that may exist in products even if not in MaterialCategory yet
         const catMap = {};
-        categories.forEach(cat => {
+        categories.forEach((cat, idx) => {
             const key = cat.name.trim().toLowerCase();
             catMap[key] = {
                 _id: cat._id,
                 name: cat.name.trim(),
                 description: cat.description || '',
+                order: typeof cat.order === 'number' ? cat.order : idx,
                 brands: (cat.brands || []).map(b => ({ name: b.name.trim(), notes: b.notes || '' })),
                 productCount: 0
             };
         });
 
+        let fallbackOrder = categories.length + 100;
         products.forEach(p => {
             const catName = (p.category || 'Uncategorized').trim();
             const brandName = (p.brand || 'General').trim();
@@ -37,6 +39,7 @@ router.get('/overview', auth, async (req, res) => {
                     _id: null,
                     name: catName,
                     description: '',
+                    order: fallbackOrder++,
                     brands: [{ name: brandName, notes: '' }],
                     productCount: 0
                 };
@@ -61,7 +64,7 @@ router.get('/overview', auth, async (req, res) => {
                 brands: enrichedBrands,
                 productCount: catProducts.length
             };
-        }).sort((a, b) => a.name.localeCompare(b.name));
+        }).sort((a, b) => (a.order - b.order) || a.name.localeCompare(b.name));
 
         res.json({ categories: enrichedCategories, products });
     } catch (err) {
@@ -93,9 +96,13 @@ router.post('/categories', auth, async (req, res) => {
                 .filter(b => b.name)
             : [];
 
+        const maxCat = await MaterialCategory.findOne().sort({ order: -1 }).select('order').lean();
+        const nextOrder = typeof maxCat?.order === 'number' ? maxCat.order + 1 : 0;
+
         const category = new MaterialCategory({
             name: name.trim(),
             description: description || '',
+            order: nextOrder,
             brands: formattedBrands,
             createdBy: req.user.id
         });
@@ -139,6 +146,90 @@ router.post('/categories/brand', auth, async (req, res) => {
         res.json(category);
     } catch (err) {
         console.error('Add brand error:', err);
+        res.status(500).json({ msg: 'Server Error' });
+    }
+});
+
+// @route   PUT /api/material-source/categories/reorder
+// @desc    Persist drag-and-drop order of main Material Source category cards
+// @access  Private
+router.put('/categories/reorder', auth, async (req, res) => {
+    try {
+        const { orderedNames } = req.body;
+        if (!Array.isArray(orderedNames) || orderedNames.length === 0) {
+            return res.status(400).json({ msg: 'orderedNames array is required' });
+        }
+
+        await Promise.all(
+            orderedNames.map((rawName, idx) => {
+                const trimmed = String(rawName || '').trim();
+                if (!trimmed) return Promise.resolve();
+                return MaterialCategory.findOneAndUpdate(
+                    { name: { $regex: new RegExp(`^${trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } },
+                    { $set: { order: idx }, $setOnInsert: { name: trimmed, brands: [], createdBy: req.user.id } },
+                    { upsert: true, new: true }
+                );
+            })
+        );
+
+        res.json({ msg: 'Category card order updated' });
+    } catch (err) {
+        console.error('Reorder categories error:', err);
+        res.status(500).json({ msg: 'Server Error' });
+    }
+});
+
+// @route   PUT /api/material-source/categories/brands/reorder
+// @desc    Persist drag-and-drop order of Company / Brand sub-cards within a category
+// @access  Private
+router.put('/categories/brands/reorder', auth, async (req, res) => {
+    try {
+        const { categoryName, orderedBrands } = req.body;
+        if (!categoryName?.trim() || !Array.isArray(orderedBrands) || orderedBrands.length === 0) {
+            return res.status(400).json({ msg: 'categoryName and orderedBrands array are required' });
+        }
+
+        const catTrim = categoryName.trim();
+        let catDoc = await MaterialCategory.findOne({
+            name: { $regex: new RegExp(`^${catTrim.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }
+        });
+
+        if (!catDoc) {
+            catDoc = new MaterialCategory({
+                name: catTrim,
+                brands: orderedBrands.map(name => ({ name: String(name).trim(), notes: '' })).filter(b => b.name),
+                createdBy: req.user.id
+            });
+        } else {
+            const notesByLower = new Map();
+            (catDoc.brands || []).forEach(b => notesByLower.set(b.name.trim().toLowerCase(), b.notes || ''));
+
+            const nextBrands = [];
+            const seen = new Set();
+            orderedBrands.forEach(raw => {
+                const name = String(raw || '').trim();
+                const lower = name.toLowerCase();
+                if (!name || seen.has(lower)) return;
+                seen.add(lower);
+                nextBrands.push({ name, notes: notesByLower.get(lower) || '' });
+            });
+
+            // Keep any existing brands not included in orderedBrands at the end
+            (catDoc.brands || []).forEach(b => {
+                const lower = b.name.trim().toLowerCase();
+                if (!seen.has(lower)) {
+                    seen.add(lower);
+                    nextBrands.push({ name: b.name.trim(), notes: b.notes || '' });
+                }
+            });
+
+            catDoc.brands = nextBrands;
+        }
+
+        await catDoc.save();
+        res.json(catDoc);
+    } catch (err) {
+        console.error('Reorder brands error:', err);
         res.status(500).json({ msg: 'Server Error' });
     }
 });

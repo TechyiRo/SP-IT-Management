@@ -1,10 +1,10 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../../api/axios';
 import {
     Layers, Plus, Search, ChevronRight, ArrowLeft, Edit3, Trash2,
     Shield, Cpu, Package, Building2, Tag, IndianRupee, X, Check,
-    Sparkles, FileSpreadsheet, FolderPlus
+    Sparkles, FileSpreadsheet, FolderPlus, GripVertical
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import Modal from '../ui/Modal';
@@ -45,6 +45,14 @@ const MaterialSourcePanel = () => {
     });
 
     const [saving, setSaving] = useState(false);
+
+    // Drag & Drop Card Reordering State (Material Source Only)
+    const [draggedCategory, setDraggedCategory] = useState(null);
+    const [dragOverCategory, setDragOverCategory] = useState(null);
+    const [draggedBrand, setDraggedBrand] = useState(null);
+    const [dragOverBrand, setDragOverBrand] = useState(null);
+    const justDraggedRef = useRef(false);
+    const touchDragRef = useRef({ type: null, source: null, target: null });
 
     useEffect(() => {
         fetchOverview();
@@ -208,6 +216,107 @@ const MaterialSourcePanel = () => {
     const handleAddToQuotation = (prod) => {
         const basePath = user?.role === 'admin' ? '/admin/quotations' : '/employee/quotations';
         navigate(basePath, { state: { prefillProduct: prod } });
+    };
+
+    // Reorder Level 1 Main Category Cards (optimistic UI + persist to DB)
+    const reorderCategories = async (sourceName, targetName) => {
+        if (!sourceName || !targetName || sourceName === targetName) return;
+        const fromIdx = categories.findIndex(c => c.name === sourceName);
+        const toIdx = categories.findIndex(c => c.name === targetName);
+        if (fromIdx === -1 || toIdx === -1) return;
+
+        const next = [...categories];
+        const [moved] = next.splice(fromIdx, 1);
+        next.splice(toIdx, 0, moved);
+        setCategories(next);
+
+        try {
+            await api.put('/api/material-source/categories/reorder', {
+                orderedNames: next.map(c => c.name)
+            });
+        } catch (err) {
+            console.error('Failed to save category order:', err);
+        }
+    };
+
+    // Reorder Level 2 Brand / Company Sub-Cards inside active Category
+    const reorderBrands = async (sourceBrand, targetBrand) => {
+        if (!selectedCategory || !sourceBrand || !targetBrand || sourceBrand === targetBrand) return;
+        const catIdx = categories.findIndex(c => c.name.toLowerCase() === selectedCategory.toLowerCase());
+        if (catIdx === -1) return;
+
+        const currentBrands = [...(categories[catIdx].brands || [])];
+        const fromIdx = currentBrands.findIndex(b => b.name === sourceBrand);
+        const toIdx = currentBrands.findIndex(b => b.name === targetBrand);
+        if (fromIdx === -1 || toIdx === -1) return;
+
+        const [moved] = currentBrands.splice(fromIdx, 1);
+        currentBrands.splice(toIdx, 0, moved);
+
+        const nextCategories = categories.map((c, idx) =>
+            idx === catIdx ? { ...c, brands: currentBrands } : c
+        );
+        setCategories(nextCategories);
+
+        try {
+            await api.put('/api/material-source/categories/brands/reorder', {
+                categoryName: selectedCategory,
+                orderedBrands: currentBrands.map(b => b.name)
+            });
+        } catch (err) {
+            console.error('Failed to save brand order:', err);
+        }
+    };
+
+    // Mobile Touch Drag Handlers for Grip Handles
+    const handleTouchDragStart = (type, name, e) => {
+        if (searchTerm.trim()) return;
+        e.stopPropagation();
+        touchDragRef.current = { type, source: name, target: name };
+        if (type === 'category') {
+            setDraggedCategory(name);
+            setDragOverCategory(name);
+        } else {
+            setDraggedBrand(name);
+            setDragOverBrand(name);
+        }
+    };
+
+    const handleTouchDragMove = (e) => {
+        if (!touchDragRef.current.type || !e.touches?.[0]) return;
+        const touch = e.touches[0];
+        const el = document.elementFromPoint(touch.clientX, touch.clientY);
+        if (!el) return;
+        if (touchDragRef.current.type === 'category') {
+            const card = el.closest('[data-cat-card]');
+            const targetName = card?.getAttribute('data-cat-card');
+            if (targetName && targetName !== touchDragRef.current.target) {
+                touchDragRef.current.target = targetName;
+                setDragOverCategory(targetName);
+            }
+        } else {
+            const card = el.closest('[data-brand-card]');
+            const targetName = card?.getAttribute('data-brand-card');
+            if (targetName && targetName !== touchDragRef.current.target) {
+                touchDragRef.current.target = targetName;
+                setDragOverBrand(targetName);
+            }
+        }
+    };
+
+    const handleTouchDragEnd = () => {
+        const { type, source, target } = touchDragRef.current;
+        if (type && source && target && source !== target) {
+            justDraggedRef.current = true;
+            setTimeout(() => { justDraggedRef.current = false; }, 180);
+            if (type === 'category') reorderCategories(source, target);
+            else reorderBrands(source, target);
+        }
+        touchDragRef.current = { type: null, source: null, target: null };
+        setDraggedCategory(null);
+        setDragOverCategory(null);
+        setDraggedBrand(null);
+        setDragOverBrand(null);
     };
 
     // Active Category object
@@ -436,79 +545,146 @@ const MaterialSourcePanel = () => {
                             </div>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
-                            {filteredCategories.map(cat => (
-                                <motion.div
-                                    key={cat.name}
-                                    layout
-                                    initial={{ opacity: 0, y: 12 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    onClick={() => { setSelectedCategory(cat.name); setSelectedBrand(null); }}
-                                    className="glass-card glass-card-hover p-6 relative overflow-hidden group cursor-pointer border border-white/10 hover:border-cyan-400/40 flex flex-col justify-between transition-all duration-300"
-                                >
-                                    <div className="absolute top-0 right-0 w-36 h-36 bg-gradient-to-br from-indigo-500/15 to-cyan-500/10 blur-2xl -translate-y-1/2 translate-x-1/3 pointer-events-none" />
+                        <div className="space-y-3">
+                            {!searchTerm.trim() && filteredCategories.length > 1 && (
+                                <div className="flex items-center justify-between text-[11px] text-slate-400 px-1">
+                                    <span className="flex items-center gap-1.5 font-semibold">
+                                        <GripVertical size={13} className="text-cyan-400" />
+                                        Drag and drop cards to arrange their position
+                                    </span>
+                                </div>
+                            )}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
+                                {filteredCategories.map(cat => {
+                                    const canDrag = !searchTerm.trim();
+                                    const isDragging = draggedCategory === cat.name;
+                                    const isDragOver = dragOverCategory === cat.name && draggedCategory && draggedCategory !== cat.name;
+                                    return (
+                                        <div
+                                            key={cat.name}
+                                            data-cat-card={cat.name}
+                                            draggable={canDrag}
+                                            onDragStart={(e) => {
+                                                if (!canDrag) return;
+                                                setDraggedCategory(cat.name);
+                                                e.dataTransfer.effectAllowed = 'move';
+                                                e.dataTransfer.setData('text/plain', cat.name);
+                                            }}
+                                            onDragOver={(e) => {
+                                                if (!canDrag || !draggedCategory) return;
+                                                e.preventDefault();
+                                                e.dataTransfer.dropEffect = 'move';
+                                                if (dragOverCategory !== cat.name) setDragOverCategory(cat.name);
+                                            }}
+                                            onDragLeave={() => {
+                                                if (dragOverCategory === cat.name) setDragOverCategory(null);
+                                            }}
+                                            onDrop={(e) => {
+                                                e.preventDefault();
+                                                const src = draggedCategory || e.dataTransfer.getData('text/plain');
+                                                if (src && src !== cat.name) {
+                                                    justDraggedRef.current = true;
+                                                    setTimeout(() => { justDraggedRef.current = false; }, 180);
+                                                    reorderCategories(src, cat.name);
+                                                }
+                                                setDraggedCategory(null);
+                                                setDragOverCategory(null);
+                                            }}
+                                            onDragEnd={() => {
+                                                setDraggedCategory(null);
+                                                setDragOverCategory(null);
+                                            }}
+                                            onClick={() => {
+                                                if (justDraggedRef.current) return;
+                                                setSelectedCategory(cat.name);
+                                                setSelectedBrand(null);
+                                            }}
+                                            className={`glass-card glass-card-hover p-6 relative overflow-hidden group cursor-pointer border flex flex-col justify-between transition-all duration-200 ${
+                                                isDragOver
+                                                    ? 'border-cyan-400 ring-2 ring-cyan-400/60 scale-[1.02] bg-cyan-500/10'
+                                                    : isDragging
+                                                    ? 'opacity-50 scale-[0.98] border-indigo-400/60'
+                                                    : 'border-white/10 hover:border-cyan-400/40'
+                                            }`}
+                                        >
+                                            <div className="absolute top-0 right-0 w-36 h-36 bg-gradient-to-br from-indigo-500/15 to-cyan-500/10 blur-2xl -translate-y-1/2 translate-x-1/3 pointer-events-none" />
 
-                                    <div className="space-y-4">
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div className="flex items-center gap-3.5 min-w-0">
-                                                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500/25 via-purple-500/20 to-cyan-500/20 border border-white/15 flex items-center justify-center text-cyan-300 shrink-0 group-hover:scale-105 transition-transform">
-                                                    {cat.name.toLowerCase().includes('firewall') ? <Shield size={22} /> : <Layers size={22} />}
+                                            <div className="space-y-4">
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        {canDrag && (
+                                                            <div
+                                                                onClick={(e) => e.stopPropagation()}
+                                                                onTouchStart={(e) => handleTouchDragStart('category', cat.name, e)}
+                                                                onTouchMove={handleTouchDragMove}
+                                                                onTouchEnd={handleTouchDragEnd}
+                                                                title="Drag to move card"
+                                                                style={{ touchAction: 'none' }}
+                                                                className="p-1.5 -ml-1.5 rounded-lg text-slate-500 hover:text-cyan-300 hover:bg-white/10 cursor-grab active:cursor-grabbing shrink-0 transition-colors"
+                                                            >
+                                                                <GripVertical size={16} />
+                                                            </div>
+                                                        )}
+                                                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500/25 via-purple-500/20 to-cyan-500/20 border border-white/15 flex items-center justify-center text-cyan-300 shrink-0 group-hover:scale-105 transition-transform">
+                                                            {cat.name.toLowerCase().includes('firewall') ? <Shield size={22} /> : <Layers size={22} />}
+                                                        </div>
+                                                        <div className="min-w-0">
+                                                            <h3 className="text-lg font-black text-white tracking-tight truncate group-hover:text-cyan-300 transition-colors">
+                                                                {cat.name}
+                                                            </h3>
+                                                            <span className="text-xs font-semibold text-slate-400">
+                                                                {cat.brands.length} {cat.brands.length === 1 ? 'Company' : 'Companies'} • {cat.productCount} Products
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    {user?.role === 'admin' && cat._id && (
+                                                        <button
+                                                            onClick={(e) => handleDeleteCategory(cat, e)}
+                                                            className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0"
+                                                            title="Delete Category"
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    )}
                                                 </div>
-                                                <div className="min-w-0">
-                                                    <h3 className="text-lg font-black text-white tracking-tight truncate group-hover:text-cyan-300 transition-colors">
-                                                        {cat.name}
-                                                    </h3>
-                                                    <span className="text-xs font-semibold text-slate-400">
-                                                        {cat.brands.length} {cat.brands.length === 1 ? 'Company' : 'Companies'} • {cat.productCount} Products
+
+                                                {cat.description && (
+                                                    <p className="text-xs text-slate-400 line-clamp-2">{cat.description}</p>
+                                                )}
+
+                                                {/* Sub-Card Brand Preview Tags */}
+                                                <div className="space-y-1.5">
+                                                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
+                                                        Company Sub-Cards:
                                                     </span>
+                                                    {cat.brands.length > 0 ? (
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {cat.brands.map(b => (
+                                                                <span
+                                                                    key={b.name}
+                                                                    className="px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/10 text-[11px] font-bold text-slate-200 flex items-center gap-1.5"
+                                                                >
+                                                                    <span>{b.name}</span>
+                                                                    <span className="text-[10px] font-mono text-cyan-400">({b.productCount})</span>
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-xs text-slate-500 italic">No company brands added yet</span>
+                                                    )}
                                                 </div>
                                             </div>
-                                            {user?.role === 'admin' && cat._id && (
-                                                <button
-                                                    onClick={(e) => handleDeleteCategory(cat, e)}
-                                                    className="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
-                                                    title="Delete Category"
-                                                >
-                                                    <Trash2 size={14} />
-                                                </button>
-                                            )}
+
+                                            <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between text-xs">
+                                                <span className="text-slate-400">Click to open {cat.name}</span>
+                                                <span className="text-cyan-400 font-bold flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                                                    View List <ChevronRight size={14} />
+                                                </span>
+                                            </div>
                                         </div>
-
-                                        {cat.description && (
-                                            <p className="text-xs text-slate-400 line-clamp-2">{cat.description}</p>
-                                        )}
-
-                                        {/* Sub-Card Brand Preview Tags */}
-                                        <div className="space-y-1.5">
-                                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
-                                                Company Sub-Cards:
-                                            </span>
-                                            {cat.brands.length > 0 ? (
-                                                <div className="flex flex-wrap gap-1.5">
-                                                    {cat.brands.map(b => (
-                                                        <span
-                                                            key={b.name}
-                                                            className="px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/10 text-[11px] font-bold text-slate-200 flex items-center gap-1.5"
-                                                        >
-                                                            <span>{b.name}</span>
-                                                            <span className="text-[10px] font-mono text-cyan-400">({b.productCount})</span>
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            ) : (
-                                                <span className="text-xs text-slate-500 italic">No company brands added yet</span>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between text-xs">
-                                        <span className="text-slate-400">Click to open {cat.name}</span>
-                                        <span className="text-cyan-400 font-bold flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                                            View List <ChevronRight size={14} />
-                                        </span>
-                                    </div>
-                                </motion.div>
-                            ))}
+                                    );
+                                })}
+                            </div>
                         </div>
                     )}
 
@@ -589,22 +765,75 @@ const MaterialSourcePanel = () => {
                                 <div className="text-[10px] text-slate-400 mt-0.5">Complete list</div>
                             </div>
 
-                            {/* Individual Brand / Company Cards (e.g. SonicWall, Fortinet, Sophos) */}
+                            {/* Individual Brand / Company Cards (Draggable & Droppable) */}
                             {(activeCategoryObj?.brands || []).map(brand => {
                                 const isActive = selectedBrand?.toLowerCase() === brand.name.toLowerCase();
+                                const isDragging = draggedBrand === brand.name;
+                                const isDragOver = dragOverBrand === brand.name && draggedBrand && draggedBrand !== brand.name;
                                 return (
                                     <div
                                         key={brand.name}
-                                        onClick={() => setSelectedBrand(brand.name)}
+                                        data-brand-card={brand.name}
+                                        draggable
+                                        onDragStart={(e) => {
+                                            setDraggedBrand(brand.name);
+                                            e.dataTransfer.effectAllowed = 'move';
+                                            e.dataTransfer.setData('text/plain', brand.name);
+                                        }}
+                                        onDragOver={(e) => {
+                                            if (!draggedBrand) return;
+                                            e.preventDefault();
+                                            e.dataTransfer.dropEffect = 'move';
+                                            if (dragOverBrand !== brand.name) setDragOverBrand(brand.name);
+                                        }}
+                                        onDragLeave={() => {
+                                            if (dragOverBrand === brand.name) setDragOverBrand(null);
+                                        }}
+                                        onDrop={(e) => {
+                                            e.preventDefault();
+                                            const src = draggedBrand || e.dataTransfer.getData('text/plain');
+                                            if (src && src !== brand.name) {
+                                                justDraggedRef.current = true;
+                                                setTimeout(() => { justDraggedRef.current = false; }, 180);
+                                                reorderBrands(src, brand.name);
+                                            }
+                                            setDraggedBrand(null);
+                                            setDragOverBrand(null);
+                                        }}
+                                        onDragEnd={() => {
+                                            setDraggedBrand(null);
+                                            setDragOverBrand(null);
+                                        }}
+                                        onClick={() => {
+                                            if (justDraggedRef.current) return;
+                                            setSelectedBrand(brand.name);
+                                        }}
                                         className={`glass-card p-4 cursor-pointer transition-all border ${
-                                            isActive
+                                            isDragOver
+                                                ? 'border-cyan-400 ring-2 ring-cyan-400/60 scale-[1.03] bg-cyan-500/10'
+                                                : isDragging
+                                                ? 'opacity-50 scale-[0.96] border-purple-400/60'
+                                                : isActive
                                                 ? 'border-purple-400 bg-purple-500/15 shadow-lg shadow-purple-500/20'
                                                 : 'border-white/10 hover:border-purple-400/40'
                                         }`}
                                     >
-                                        <div className="flex items-center justify-between mb-2">
-                                            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-500/25 to-indigo-500/20 border border-white/15 flex items-center justify-center font-black text-xs text-purple-200">
-                                                {brand.name.substring(0, 2).toUpperCase()}
+                                        <div className="flex items-center justify-between mb-2 gap-1">
+                                            <div className="flex items-center gap-1.5">
+                                                <div
+                                                    onClick={(e) => e.stopPropagation()}
+                                                    onTouchStart={(e) => handleTouchDragStart('brand', brand.name, e)}
+                                                    onTouchMove={handleTouchDragMove}
+                                                    onTouchEnd={handleTouchDragEnd}
+                                                    title="Drag to move company card"
+                                                    style={{ touchAction: 'none' }}
+                                                    className="p-1 -ml-1 rounded text-slate-500 hover:text-cyan-300 cursor-grab active:cursor-grabbing"
+                                                >
+                                                    <GripVertical size={14} />
+                                                </div>
+                                                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-purple-500/25 to-indigo-500/20 border border-white/15 flex items-center justify-center font-black text-xs text-purple-200">
+                                                    {brand.name.substring(0, 2).toUpperCase()}
+                                                </div>
                                             </div>
                                             <span className="text-xs font-mono font-bold text-emerald-400">
                                                 {brand.productCount} Items

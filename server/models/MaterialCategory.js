@@ -12,6 +12,10 @@ const MaterialCategorySchema = new mongoose.Schema({
         default: '',
         trim: true
     },
+    order: {
+        type: Number,
+        default: 0
+    },
     brands: [{
         name: { type: String, required: true, trim: true },
         notes: { type: String, default: '', trim: true }
