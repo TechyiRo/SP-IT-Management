@@ -95,7 +95,8 @@ router.get('/', auth, async (req, res) => {
         await processDueReminders().catch(() => {});
         const notifications = await Notification.find({ recipient: req.user.id })
             .sort({ createdAt: -1 })
-            .limit(40);
+            .limit(40)
+            .lean();
         res.json(notifications);
     } catch (err) {
         console.error(err.message);

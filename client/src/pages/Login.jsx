@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import api from '../api/axios';
 import { Lock, User, Loader, Shield } from 'lucide-react';
 import NetworkBackground from '../components/NetworkBackground';
 import { motion, useMotionValue, useTransform, useSpring } from 'framer-motion';
@@ -11,6 +12,12 @@ const Login = () => {
     const [loading, setLoading] = useState(false);
     const { login } = useAuth();
     const navigate = useNavigate();
+
+    // Silently wake backend & warm TLS/MongoDB pool the moment Login opens
+    // so tapping "Login" authenticates immediately without waiting for cold-start!
+    useEffect(() => {
+        api.get('/api/health', { bypassCache: true }).catch(() => {});
+    }, []);
 
     // 3D Tilt Logic
     const x = useMotionValue(0);

@@ -1,6 +1,3 @@
-import html2canvas from 'html2canvas';
-import jsPDF from 'jspdf';
-
 /**
  * Waits for every <img> inside the target element to finish loading
  * so the SP IT logo & official stamp/signature are guaranteed crisp in PDF.
@@ -34,6 +31,12 @@ export const downloadLiquidGlassPdf = async (element, fileName = 'SP-IT-Document
     if (document.fonts && document.fonts.ready) {
         try { await document.fonts.ready; } catch { /* ignore */ }
     }
+
+    // Dynamically import heavy PDF libraries ONLY when the user clicks Download PDF
+    const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf')
+    ]);
 
     const A4_PX_WIDTH = 794;
     const A4_PX_HEIGHT = 1122; // 794 * (297 / 210)

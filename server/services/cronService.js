@@ -102,7 +102,7 @@ const initializeCronJobs = () => {
     // Run every minute to fire scheduled Reminder notifications (In-App + OS Push Bar)
     cron.schedule('* * * * *', async () => {
         try {
-            await processDueReminders();
+            await processDueReminders({ force: true });
         } catch (error) {
             console.error('[Cron Reminder Error]:', error.message);
         }

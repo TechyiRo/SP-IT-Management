@@ -7,11 +7,12 @@ const User = require('../models/User');
 require('dotenv').config();
 
 // @route   GET api/auth
-// @desc    Get logged in user
+// @desc    Get logged in user (fast lean read)
 // @access  Private
 router.get('/', auth, async (req, res) => {
     try {
-        const user = await User.findById(req.user.id).select('-password');
+        const user = await User.findById(req.user.id).select('-password').lean();
+        if (!user) return res.status(401).json({ msg: 'User not found' });
         res.json(user);
     } catch (err) {
         console.error(err.message);
@@ -20,13 +21,14 @@ router.get('/', auth, async (req, res) => {
 });
 
 // @route   POST api/auth/login
-// @desc    Authenticate user & get token
+// @desc    Authenticate user & get token (non-blocking lastLogin write + lean read)
 // @access  Public
 router.post('/login', async (req, res) => {
-    const { username, password } = req.body;
+    const username = (req.body.username || '').trim();
+    const password = req.body.password || '';
 
     try {
-        let user = await User.findOne({ username });
+        const user = await User.findOne({ username }).lean();
         if (!user) {
             return res.status(400).json({ msg: 'Invalid Credentials' });
         }
@@ -36,31 +38,23 @@ router.post('/login', async (req, res) => {
             return res.status(400).json({ msg: 'Invalid Credentials' });
         }
 
-        // Update last login
-        user.lastLogin = Date.now();
-        await user.save();
+        const now = new Date();
+        // Update lastLogin asynchronously so login response is never delayed by a DB write round-trip
+        User.updateOne({ _id: user._id }, { $set: { lastLogin: now } }).catch(() => {});
 
         const payload = {
             user: {
-                id: user.id,
+                id: user._id.toString(),
                 role: user.role
             }
         };
 
-        jwt.sign(
-            payload,
-            process.env.JWT_SECRET,
-            { expiresIn: 360000 },
-            (err, token) => {
-                if (err) throw err;
-                
-                // Return same object as /api/auth does
-                const userResponse = user.toObject();
-                delete userResponse.password;
-                
-                res.json({ token, user: userResponse });
-            }
-        );
+        const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: 360000 });
+
+        const { password: _pwd, ...userResponse } = user;
+        userResponse.lastLogin = now;
+
+        res.json({ token, user: userResponse });
     } catch (err) {
         console.error(err.message);
         res.status(500).send('Server Error');

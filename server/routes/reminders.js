@@ -145,7 +145,7 @@ router.post('/', auth, async (req, res) => {
 
         // If remindAt is already now or in the past, fire due notification immediately
         if (new Date(reminder.remindAt) <= new Date()) {
-            processDueReminders().catch(() => {});
+            processDueReminders({ force: true }).catch(() => {});
         }
 
         res.status(201).json(populated);

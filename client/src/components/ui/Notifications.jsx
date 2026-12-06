@@ -31,8 +31,17 @@ const Notifications = ({ listenGlobalOpen = false }) => {
 
     useEffect(() => {
         fetchNotifications();
-        const interval = setInterval(fetchNotifications, 10000);
-        return () => clearInterval(interval);
+        const interval = setInterval(() => {
+            if (!document.hidden) fetchNotifications();
+        }, 20000);
+        const onVisible = () => {
+            if (!document.hidden) fetchNotifications();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            clearInterval(interval);
+            document.removeEventListener('visibilitychange', onVisible);
+        };
     }, []);
 
     // Broadcast unread count so mobile menus can display live badge

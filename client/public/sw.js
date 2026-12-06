@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sp-it-pwa-v9';
+const CACHE_NAME = 'sp-it-pwa-v10';
 const STATIC_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -95,7 +95,32 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML navigation and app bundles, fallback to cache if offline
+  // Cache-First for immutable content-hashed Vite bundles (/assets/*) and static media/icons
+  // Makes repeat PWA & Web launches open in milliseconds with zero redundant asset downloads
+  const isImmutableAsset =
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/icons/') ||
+    url.pathname === '/logo.png' ||
+    url.pathname === '/sp-it-logo.png' ||
+    url.pathname === '/sp-it-signature.png';
+
+  if (isImmutableAsset) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone)).catch(() => {});
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // Network-first for HTML navigation so fresh deploys always load latest index.html, with offline fallback
   event.respondWith(
     fetch(request)
       .then((response) => {

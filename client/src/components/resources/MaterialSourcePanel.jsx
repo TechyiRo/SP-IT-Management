@@ -47,6 +47,7 @@ const MaterialSourcePanel = ({ onCategoryViewChange }) => {
     });
 
     const [saving, setSaving] = useState(false);
+    const [expandedDescId, setExpandedDescId] = useState(null);
 
     // Drag & Drop Card Reordering State (Material Source Only)
     const [draggedCategory, setDraggedCategory] = useState(null);
@@ -789,16 +790,16 @@ const MaterialSourcePanel = ({ onCategoryViewChange }) => {
                             <h3 className="text-sm font-black uppercase tracking-wider text-cyan-300 flex items-center gap-2">
                                 <Search size={15} /> Matching Products ({globalSearchProducts.length})
                             </h3>
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left text-xs">
+                            <div className="overflow-x-auto custom-scrollbar">
+                                <table className="w-full min-w-[760px] text-left text-xs">
                                     <thead className="border-b border-white/10 text-slate-400 uppercase text-[10px]">
                                         <tr>
-                                            <th className="py-2.5 px-3">Product Name</th>
-                                            <th className="py-2.5 px-3">Category / Brand</th>
-                                            <th className="py-2.5 px-3">Model No</th>
-                                            <th className="py-2.5 px-3">Dealer Name</th>
-                                            <th className="py-2.5 px-3">Price</th>
-                                            <th className="py-2.5 px-3">Selling Price</th>
+                                            <th className="py-2.5 px-3 whitespace-nowrap">Product Name</th>
+                                            <th className="py-2.5 px-3 whitespace-nowrap">Category / Brand</th>
+                                            <th className="py-2.5 px-3 whitespace-nowrap">Model No</th>
+                                            <th className="py-2.5 px-3 whitespace-nowrap">Dealer Name</th>
+                                            <th className="py-2.5 px-3 text-right whitespace-nowrap">Price</th>
+                                            <th className="py-2.5 px-3 text-right whitespace-nowrap">Selling Price</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-white/5">
@@ -808,12 +809,14 @@ const MaterialSourcePanel = ({ onCategoryViewChange }) => {
                                                 onClick={() => { setSelectedCategory(p.category); setSelectedBrand(p.brand); setSearchTerm(''); }}
                                                 className="hover:bg-white/5 cursor-pointer"
                                             >
-                                                <td className="py-2.5 px-3 font-bold text-white">{p.name}</td>
-                                                <td className="py-2.5 px-3 text-slate-300">{p.category} • <span className="text-cyan-300">{p.brand}</span></td>
-                                                <td className="py-2.5 px-3 font-mono text-indigo-300">{p.modelNo}</td>
-                                                <td className="py-2.5 px-3 text-amber-300 font-semibold">{p.dealerName || '—'}</td>
-                                                <td className="py-2.5 px-3 font-mono text-slate-300">{formatCurrency(p.price)}</td>
-                                                <td className="py-2.5 px-3 font-mono font-bold text-emerald-400">{formatCurrency(p.sellingPrice)}</td>
+                                                <td className="py-2.5 px-3 font-bold text-white max-w-[230px]">
+                                                    <div className="truncate" title={p.name}>{p.name}</div>
+                                                </td>
+                                                <td className="py-2.5 px-3 text-slate-300 whitespace-nowrap">{p.category} • <span className="text-cyan-300">{p.brand}</span></td>
+                                                <td className="py-2.5 px-3 font-mono text-indigo-300 whitespace-nowrap">{p.modelNo}</td>
+                                                <td className="py-2.5 px-3 text-amber-300 font-semibold whitespace-nowrap">{p.dealerName || '—'}</td>
+                                                <td className="py-2.5 px-3 font-mono text-slate-300 text-right whitespace-nowrap">{formatCurrency(p.price)}</td>
+                                                <td className="py-2.5 px-3 font-mono font-bold text-emerald-400 text-right whitespace-nowrap">{formatCurrency(p.sellingPrice)}</td>
                                             </tr>
                                         ))}
                                     </tbody>
@@ -981,18 +984,18 @@ const MaterialSourcePanel = ({ onCategoryViewChange }) => {
                         ) : (
                             <>
                                 {/* Desktop / Tablet Table */}
-                                <div className="hidden md:block overflow-x-auto">
-                                    <table className="w-full text-left">
+                                <div className="hidden md:block overflow-x-auto custom-scrollbar">
+                                    <table className="w-full min-w-[920px] text-left border-collapse">
                                         <thead className="bg-white/[0.03] border-b border-white/10 text-[11px] font-black uppercase tracking-wider text-slate-400">
                                             <tr>
-                                                <th className="py-3.5 px-5">Proper Name</th>
-                                                <th className="py-3.5 px-4">Company / Brand</th>
-                                                <th className="py-3.5 px-4">Model No</th>
-                                                <th className="py-3.5 px-4">Dealer Name</th>
-                                                <th className="py-3.5 px-4">Price</th>
-                                                <th className="py-3.5 px-4">Selling Price</th>
-                                                <th className="py-3.5 px-4">Margin</th>
-                                                <th className="py-3.5 px-5 text-right">Actions</th>
+                                                <th className="py-3.5 px-4 w-[240px] max-w-[240px] whitespace-nowrap">Proper Name</th>
+                                                <th className="py-3.5 px-3 whitespace-nowrap">Brand</th>
+                                                <th className="py-3.5 px-3 whitespace-nowrap">Model No</th>
+                                                <th className="py-3.5 px-3 whitespace-nowrap">Dealer</th>
+                                                <th className="py-3.5 px-3 text-right whitespace-nowrap">Price</th>
+                                                <th className="py-3.5 px-3 text-right whitespace-nowrap">Selling Price</th>
+                                                <th className="py-3.5 px-3 text-right whitespace-nowrap">Margin</th>
+                                                <th className="py-3.5 px-4 text-right whitespace-nowrap">Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-white/[0.06] text-sm">
@@ -1001,64 +1004,78 @@ const MaterialSourcePanel = ({ onCategoryViewChange }) => {
                                                 const marginPct = prod.sellingPrice > 0
                                                     ? ((profit / prod.sellingPrice) * 100).toFixed(1)
                                                     : '0.0';
+                                                const isExpanded = expandedDescId === prod._id;
 
                                                 return (
-                                                    <tr key={prod._id} className="hover:bg-white/[0.03] transition-colors">
-                                                        <td className="py-4 px-5">
-                                                            <div className="font-bold text-white">{prod.name}</div>
+                                                    <tr key={prod._id} className="hover:bg-white/[0.03] transition-colors align-middle">
+                                                        <td className="py-3.5 px-4 w-[240px] max-w-[240px]">
+                                                            <div className="font-bold text-white text-[13px] truncate" title={prod.name}>
+                                                                {prod.name}
+                                                            </div>
                                                             {prod.description && (
-                                                                <div className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">{prod.description}</div>
+                                                                <div
+                                                                    onClick={() => setExpandedDescId(isExpanded ? null : prod._id)}
+                                                                    title={prod.description}
+                                                                    className={`text-[11px] text-slate-400 mt-0.5 cursor-pointer hover:text-slate-200 transition-colors ${
+                                                                        isExpanded ? 'whitespace-normal leading-relaxed' : 'truncate max-w-[215px]'
+                                                                    }`}
+                                                                >
+                                                                    {prod.description}
+                                                                </div>
                                                             )}
                                                         </td>
-                                                        <td className="py-4 px-4">
-                                                            <span className="px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-300 border border-purple-500/25 text-xs font-bold">
+                                                        <td className="py-3.5 px-3 whitespace-nowrap">
+                                                            <span className="px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-300 border border-purple-500/25 text-xs font-bold inline-block whitespace-nowrap">
                                                                 {prod.brand}
                                                             </span>
                                                         </td>
-                                                        <td className="py-4 px-4 font-mono text-xs font-bold text-cyan-300">
+                                                        <td className="py-3.5 px-3 font-mono text-xs font-bold text-cyan-300 whitespace-nowrap">
                                                             {prod.modelNo}
                                                         </td>
-                                                        <td className="py-4 px-4">
+                                                        <td className="py-3.5 px-3 whitespace-nowrap">
                                                             {prod.dealerName ? (
-                                                                <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/25 text-xs font-bold inline-block">
+                                                                <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/25 text-xs font-bold inline-block whitespace-nowrap">
                                                                     {prod.dealerName}
                                                                 </span>
                                                             ) : (
                                                                 <span className="text-xs text-slate-500">—</span>
                                                             )}
                                                         </td>
-                                                        <td className="py-4 px-4 font-mono text-slate-300 font-semibold">
+                                                        <td className="py-3.5 px-3 font-mono text-[13px] text-slate-300 font-semibold text-right whitespace-nowrap">
                                                             {formatCurrency(prod.price)}
                                                         </td>
-                                                        <td className="py-4 px-4 font-mono text-emerald-400 font-black text-base">
+                                                        <td className="py-3.5 px-3 font-mono text-emerald-400 font-black text-sm text-right whitespace-nowrap">
                                                             {formatCurrency(prod.sellingPrice)}
                                                         </td>
-                                                        <td className="py-4 px-4">
-                                                            <span className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold ${
+                                                        <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                                                            <span className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold inline-block whitespace-nowrap ${
                                                                 profit >= 0 ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'
                                                             }`}>
                                                                 {profit >= 0 ? '+' : ''}{formatCurrency(profit)} ({marginPct}%)
                                                             </span>
                                                         </td>
-                                                        <td className="py-4 px-5">
-                                                            <div className="flex items-center justify-end gap-1.5">
+                                                        <td className="py-3.5 px-4 whitespace-nowrap">
+                                                            <div className="flex items-center justify-end gap-1.5 flex-nowrap">
                                                                 <button
+                                                                    type="button"
                                                                     onClick={() => handleAddToQuotation(prod)}
-                                                                    className="px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/25 text-[11px] font-bold flex items-center gap-1 transition-colors"
+                                                                    className="px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/25 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                                                                     title="Create Quotation with this product"
                                                                 >
                                                                     <FileSpreadsheet size={13} /> Quote
                                                                 </button>
                                                                 <button
+                                                                    type="button"
                                                                     onClick={() => openEditProductModal(prod)}
-                                                                    className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-amber-300 transition-colors"
+                                                                    className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-amber-300 transition-colors shrink-0"
                                                                     title="Edit Product"
                                                                 >
                                                                     <Edit3 size={14} />
                                                                 </button>
                                                                 <button
+                                                                    type="button"
                                                                     onClick={() => handleDeleteProduct(prod._id)}
-                                                                    className="p-2 rounded-lg bg-white/5 hover:bg-rose-500/15 text-slate-400 hover:text-rose-400 transition-colors"
+                                                                    className="p-2 rounded-lg bg-white/5 hover:bg-rose-500/15 text-slate-400 hover:text-rose-400 transition-colors shrink-0"
                                                                     title="Delete Product"
                                                                 >
                                                                     <Trash2 size={14} />

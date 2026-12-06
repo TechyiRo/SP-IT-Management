@@ -44,14 +44,19 @@ const resolveReminderRecipients = async (reminder) => {
 };
 
 let isRunning = false;
+let lastCheckedAt = 0;
 
 /**
  * Checks for all pending/snoozed reminders whose remindAt <= now and have not yet fired.
+ * Throttled to at most once every 15s (unless force=true) to keep API polling ultra-fast.
  * Atomically locks/updates each reminder before sending In-App + Web Push notifications.
  */
-const processDueReminders = async () => {
+const processDueReminders = async ({ force = false } = {}) => {
+    const nowTs = Date.now();
+    if (!force && nowTs - lastCheckedAt < 15000) return 0;
     if (isRunning) return 0;
     isRunning = true;
+    lastCheckedAt = nowTs;
     let triggeredCount = 0;
 
     try {
