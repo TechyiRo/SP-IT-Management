@@ -4,8 +4,109 @@ const auth = require('../middleware/auth');
 const User = require('../models/User');
 const Attendance = require('../models/Attendance');
 const Payroll = require('../models/Payroll');
-const { calculatePayrollData } = require('../services/payrollService');
+const { calculatePayrollData, syncPayrollWithAttendance, normalizeWeeklyOffDays } = require('../services/payrollService');
 const { notifyUser } = require('../services/notificationService');
+
+// @route   PUT api/payroll/employee-schedule/:userId
+// @desc    Configure an employee's weekly off days (e.g. [0] Sun-only or [6,0] Sat+Sun) & optional baseSalary
+// @access  Private (Admin)
+router.put('/employee-schedule/:userId', auth, async (req, res) => {
+    if (req.user.role !== 'admin') return res.status(403).json({ msg: 'Access denied' });
+    try {
+        const { weeklyOffDays, baseSalary, month, year } = req.body;
+        const user = await User.findById(req.params.userId);
+        if (!user) return res.status(404).json({ msg: 'Employee not found' });
+
+        if (weeklyOffDays !== undefined) {
+            user.weeklyOffDays = normalizeWeeklyOffDays(weeklyOffDays);
+        }
+        if (baseSalary !== undefined && !Number.isNaN(Number(baseSalary))) {
+            user.baseSalary = Math.max(0, Number(baseSalary));
+        }
+
+        await user.save();
+
+        // Recalculate draft payroll for requested (or current) month immediately
+        const targetDate = month && year
+            ? new Date(parseInt(year, 10), parseInt(month, 10) - 1, 1)
+            : new Date();
+        await syncPayrollWithAttendance(user._id, targetDate);
+
+        const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const offText = user.weeklyOffDays.map(d => dayLabels[d]).join(' & ');
+        await notifyUser(user._id, {
+            title: 'Weekly Holiday Schedule Updated',
+            message: `Admin updated your weekly off schedule to: ${offText}.`,
+            type: 'payroll',
+            severity: 'info',
+            onModel: 'Payroll'
+        });
+
+        res.json({
+            _id: user._id,
+            fullName: user.fullName,
+            baseSalary: user.baseSalary,
+            weeklyOffDays: user.weeklyOffDays
+        });
+    } catch (err) {
+        console.error('Update schedule error:', err.message);
+        res.status(500).json({ msg: 'Server Error' });
+    }
+});
+
+// @route   POST api/payroll/grant-employee-holiday
+// @desc    Mark or clear a specific date as a Paid Holiday for one employee
+// @access  Private (Admin)
+router.post('/grant-employee-holiday', auth, async (req, res) => {
+    if (req.user.role !== 'admin') return res.status(403).json({ msg: 'Access denied' });
+    try {
+        const { userId, dateKey, grant = true } = req.body;
+        if (!userId || !dateKey) return res.status(400).json({ msg: 'userId and dateKey are required' });
+
+        const [y, m, d] = dateKey.slice(0, 10).split('-').map(Number);
+        const dayStart = new Date(y, m - 1, d, 0, 0, 0, 0);
+        const dayEnd = new Date(y, m - 1, d, 23, 59, 59, 999);
+
+        let record = await Attendance.findOne({
+            employee: userId,
+            date: { $gte: dayStart, $lte: dayEnd }
+        });
+
+        if (grant) {
+            if (record) {
+                record.status = 'Holiday';
+                await record.save();
+            } else {
+                record = await Attendance.create({
+                    employee: userId,
+                    date: dayStart,
+                    status: 'Holiday'
+                });
+            }
+            await notifyUser(userId, {
+                title: 'Paid Holiday Granted',
+                message: `Admin marked ${dayStart.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })} as a Paid Holiday for you.`,
+                type: 'payroll',
+                severity: 'success',
+                onModel: 'Payroll'
+            });
+        } else if (record && record.status === 'Holiday') {
+            if (!record.checkIn?.time) {
+                await record.deleteOne();
+            } else {
+                record.status = 'Present';
+                await record.save();
+            }
+        }
+
+        await syncPayrollWithAttendance(userId, dayStart);
+        const updatedBreakdown = await calculatePayrollData(userId, m, y);
+        res.json(updatedBreakdown);
+    } catch (err) {
+        console.error('Grant employee holiday error:', err.message);
+        res.status(500).json({ msg: 'Server Error' });
+    }
+});
 
 // @route   GET api/payroll/breakdown/:userId
 router.get('/breakdown/:userId', auth, async (req, res) => {
@@ -36,16 +137,16 @@ router.post('/generate', auth, async (req, res) => {
         const earnedAmount = data.summary.netSalary;
         const finalBonus = parseFloat(bonus) || 0;
         const finalDeductions = parseFloat(deductions) || 0;
-        const netSalary = Math.round(earnedAmount + finalBonus - finalDeductions);
+        const netSalary = Math.max(0, Math.round(earnedAmount + finalBonus - finalDeductions));
 
         let payroll = await Payroll.findOne({ employee: userId, month, year });
 
         if (payroll) {
             payroll.baseSalary = baseSalary;
             payroll.hourlyRate = Math.round(data.summary.dailyRate / 8);
-            payroll.totalHours = data.summary.totalHours;
+            payroll.totalHours = Number(data.summary.totalHours) || 0;
             payroll.presentDays = data.summary.presentDays;
-            payroll.totalDays = data.summary.totalDays;
+            payroll.totalDays = data.summary.workingDays;
             payroll.calculatedWithHours = earnedAmount;
             payroll.bonus = finalBonus;
             payroll.deductions = finalDeductions;
@@ -56,9 +157,9 @@ router.post('/generate', auth, async (req, res) => {
             payroll = new Payroll({
                 employee: userId, month, year, baseSalary,
                 hourlyRate: Math.round(data.summary.dailyRate / 8),
-                totalDays: data.summary.totalDays,
+                totalDays: data.summary.workingDays,
                 presentDays: data.summary.presentDays,
-                totalHours: data.summary.totalHours,
+                totalHours: Number(data.summary.totalHours) || 0,
                 calculatedWithHours: earnedAmount,
                 bonus: finalBonus, deductions: finalDeductions,
                 netSalary, status, generatedBy: req.user.id

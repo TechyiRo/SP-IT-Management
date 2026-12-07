@@ -38,8 +38,15 @@ const markAbsentsForDate = async (targetDate) => {
     const employees = await User.find({ role: 'employee', status: 'active' });
     let absentCount = 0;
     let forgotCount = 0;
+    const dayOfWeek = date.getDay();
 
     for (const employee of employees) {
+        const weeklyOffs = Array.isArray(employee.weeklyOffDays) && employee.weeklyOffDays.length > 0
+            ? employee.weeklyOffDays
+            : [0];
+        // Never mark an employee Absent on their scheduled weekly off day (e.g. Saturday for Rohit, Sunday for all)
+        if (weeklyOffs.includes(dayOfWeek)) continue;
+
         const attendance = await Attendance.findOne({ employee: employee._id, date });
 
         if (!attendance) {

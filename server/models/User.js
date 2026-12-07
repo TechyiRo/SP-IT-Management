@@ -11,6 +11,10 @@ const UserSchema = new mongoose.Schema({
     address: { type: String, default: '' },
     salary: { type: String, default: '' }, // Legacy text field
     baseSalary: { type: Number, default: 0 }, // Numeric field for Payroll calculation
+    weeklyOffDays: {
+        type: [Number], // 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat
+        default: [0]    // Default: Sunday off (Mon–Sat working days)
+    },
     joinDate: { type: Date, required: true },
     employeeId: { type: String, unique: true },
     profilePicture: { type: String, default: '' },
