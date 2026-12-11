@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sp-it-pwa-v10';
+const CACHE_NAME = 'sp-it-pwa-v11';
 const STATIC_SHELL = [
   '/',
   '/manifest.webmanifest',

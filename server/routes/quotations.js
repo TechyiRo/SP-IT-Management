@@ -47,17 +47,38 @@ const computeQuotationTotals = (items = []) => {
     };
 };
 
+const resolveDocType = (type) => {
+    if (type === 'Invoice') return 'Invoice';
+    if (type === 'DC') return 'DC';
+    return 'Quotation';
+};
+
+const getDocPrefix = (docType) => {
+    if (docType === 'Invoice') return 'INV';
+    if (docType === 'DC') return 'DC';
+    return 'QT';
+};
+
+const getDocLabel = (docType) => {
+    if (docType === 'Invoice') return 'Invoice';
+    if (docType === 'DC') return 'Delivery Challan';
+    return 'Quotation';
+};
+
 // @route   GET /api/quotations/next-number
-// @desc    Suggest next quotation or invoice number (?type=Quotation|Invoice)
+// @desc    Suggest next quotation, invoice, or delivery challan number (?type=Quotation|Invoice|DC)
 // @access  Private
 router.get('/next-number', auth, async (req, res) => {
     try {
-        const docType = req.query.type === 'Invoice' ? 'Invoice' : 'Quotation';
-        const prefix = docType === 'Invoice' ? 'INV' : 'QT';
+        const docType = resolveDocType(req.query.type);
+        const prefix = getDocPrefix(docType);
         const year = new Date().getFullYear();
-        const count = await Quotation.countDocuments(
-            docType === 'Invoice' ? { docType: 'Invoice' } : { docType: { $ne: 'Invoice' } }
-        );
+        const countFilter = docType === 'Invoice'
+            ? { docType: 'Invoice' }
+            : docType === 'DC'
+                ? { docType: 'DC' }
+                : { docType: { $nin: ['Invoice', 'DC'] } };
+        const count = await Quotation.countDocuments(countFilter);
         let seq = count + 1;
         let candidate = `${prefix}-${year}-${String(seq).padStart(4, '0')}`;
         while (await Quotation.exists({ quotationNo: candidate })) {
@@ -93,7 +114,9 @@ router.get('/', auth, async (req, res) => {
 router.post('/', auth, async (req, res) => {
     try {
         const {
-            docType, quotationNo, poNumber, date, validUntil, dueDate, company, clientName,
+            docType, quotationNo, poNumber, date, validUntil, dueDate,
+            deliveryDate, challanType, vehicleNo, dispatchedThrough, receiverName, siteAddress,
+            company, clientName,
             clientEmail, clientPhone, clientAddress, clientGst,
             subject, items, terms, notes, status, paymentStatus
         } = req.body;
@@ -105,8 +128,8 @@ router.post('/', auth, async (req, res) => {
             return res.status(400).json({ msg: 'At least one item is required' });
         }
 
-        const resolvedDocType = docType === 'Invoice' ? 'Invoice' : 'Quotation';
-        const prefix = resolvedDocType === 'Invoice' ? 'INV' : 'QT';
+        const resolvedDocType = resolveDocType(docType);
+        const prefix = getDocPrefix(resolvedDocType);
 
         let finalQuotationNo = quotationNo?.trim();
         if (!finalQuotationNo) {
@@ -124,6 +147,12 @@ router.post('/', auth, async (req, res) => {
             date: date || new Date(),
             validUntil: validUntil || undefined,
             dueDate: dueDate || undefined,
+            deliveryDate: deliveryDate || undefined,
+            challanType: challanType?.trim() || 'Supply / Delivery',
+            vehicleNo: vehicleNo?.trim() || '',
+            dispatchedThrough: dispatchedThrough?.trim() || '',
+            receiverName: receiverName?.trim() || '',
+            siteAddress: siteAddress?.trim() || '',
             company: company || undefined,
             clientName: clientName.trim(),
             clientEmail: clientEmail?.trim() || '',
@@ -145,9 +174,14 @@ router.post('/', auth, async (req, res) => {
             .populate('createdBy', 'fullName designation');
 
         if (req.user.role !== 'admin') {
+            const docLabel = getDocLabel(resolvedDocType);
+            const totalQty = (populated.items || []).reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
+            const summaryText = resolvedDocType === 'DC'
+                ? `${totalQty} units across ${populated.items?.length || 0} items`
+                : `₹${(populated.grandTotal || 0).toLocaleString('en-IN')}`;
             await notifyAdmins({
-                title: `New ${resolvedDocType} Created`,
-                message: `${populated.createdBy?.fullName || 'Employee'} created ${populated.quotationNo} for ${populated.clientName} (₹${(populated.grandTotal || 0).toLocaleString('en-IN')}).`,
+                title: `New ${docLabel} Created`,
+                message: `${populated.createdBy?.fullName || 'Employee'} created ${populated.quotationNo} for ${populated.clientName} (${summaryText}).`,
                 type: 'quotation',
                 severity: 'info',
                 relatedId: populated._id,
@@ -174,17 +208,25 @@ router.put('/:id', auth, async (req, res) => {
         if (!quotation) return res.status(404).json({ msg: 'Quotation not found' });
 
         const {
-            docType, quotationNo, poNumber, date, validUntil, dueDate, company, clientName,
+            docType, quotationNo, poNumber, date, validUntil, dueDate,
+            deliveryDate, challanType, vehicleNo, dispatchedThrough, receiverName, siteAddress,
+            company, clientName,
             clientEmail, clientPhone, clientAddress, clientGst,
             subject, items, terms, notes, status, paymentStatus
         } = req.body;
 
-        if (docType === 'Quotation' || docType === 'Invoice') quotation.docType = docType;
+        if (docType === 'Quotation' || docType === 'Invoice' || docType === 'DC') quotation.docType = docType;
         if (quotationNo?.trim()) quotation.quotationNo = quotationNo.trim();
         if (poNumber !== undefined) quotation.poNumber = poNumber.trim();
         if (date) quotation.date = date;
         if (validUntil !== undefined) quotation.validUntil = validUntil || undefined;
         if (dueDate !== undefined) quotation.dueDate = dueDate || undefined;
+        if (deliveryDate !== undefined) quotation.deliveryDate = deliveryDate || undefined;
+        if (challanType !== undefined) quotation.challanType = challanType.trim() || 'Supply / Delivery';
+        if (vehicleNo !== undefined) quotation.vehicleNo = vehicleNo.trim();
+        if (dispatchedThrough !== undefined) quotation.dispatchedThrough = dispatchedThrough.trim();
+        if (receiverName !== undefined) quotation.receiverName = receiverName.trim();
+        if (siteAddress !== undefined) quotation.siteAddress = siteAddress.trim();
         if (company !== undefined) quotation.company = company || undefined;
         if (clientName?.trim()) quotation.clientName = clientName.trim();
         if (clientEmail !== undefined) quotation.clientEmail = clientEmail.trim();
@@ -212,17 +254,18 @@ router.put('/:id', auth, async (req, res) => {
             .populate('createdBy', 'fullName designation');
 
         if (req.user.role === 'admin' && quotation.createdBy && quotation.createdBy.toString() !== req.user.id) {
+            const docLabel = getDocLabel(quotation.docType);
             await notifyUser(quotation.createdBy, {
-                title: `Quotation ${quotation.status}`,
+                title: `${docLabel} ${quotation.status}`,
                 message: `Admin updated ${quotation.quotationNo} (${quotation.clientName}) status to ${quotation.status}.`,
                 type: 'quotation',
-                severity: quotation.status === 'Approved' ? 'success' : quotation.status === 'Rejected' ? 'danger' : 'info',
+                severity: (quotation.status === 'Approved' || quotation.status === 'Delivered') ? 'success' : quotation.status === 'Rejected' ? 'danger' : 'info',
                 relatedId: quotation._id,
                 onModel: 'Quotation'
             });
         } else if (req.user.role !== 'admin') {
             const actor = await User.findById(req.user.id).select('fullName').lean();
-            const docLabel = quotation.docType === 'Invoice' ? 'Invoice' : 'Quotation';
+            const docLabel = getDocLabel(quotation.docType);
             await notifyAdmins({
                 title: `${docLabel} Updated`,
                 message: `${actor?.fullName || 'Employee'} updated ${quotation.quotationNo} (${quotation.clientName}) — ${quotation.status}.`,

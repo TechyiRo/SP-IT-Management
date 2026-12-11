@@ -4,7 +4,7 @@ import { useLocation } from 'react-router-dom';
 import api from '../../api/axios';
 import {
     FileSpreadsheet, Plus, Search, Trash2, Edit3, Eye, Download,
-    Copy, Building2, X, Layers, Receipt, ArrowRightLeft, Loader2
+    Copy, Building2, X, Layers, Receipt, ArrowRightLeft, Loader2, Truck
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import QuotationInvoiceDocument from '../../components/quotations/QuotationInvoiceDocument';
@@ -19,10 +19,53 @@ const DEFAULT_INVOICE_TERMS = `1. Please make payment on or before the due date 
 2. Goods once sold will be covered under standard OEM manufacturer warranty.
 3. All disputes are subject to Pune jurisdiction.`;
 
+const DEFAULT_DC_TERMS = `1. Please verify all delivered items, quantities, and serial numbers upon receipt.
+2. Any transit damage or discrepancy must be reported within 24 hours of delivery.
+3. Goods delivered are covered under standard OEM manufacturer warranty unless stated otherwise.
+4. This is a Delivery Challan for material movement only and not a Tax Invoice.`;
+
+const CHALLAN_TYPES = [
+    'Supply / Delivery',
+    'Non-Returnable',
+    'Returnable',
+    'Site Installation',
+    'Demo / Trial',
+    'Warranty Replacement'
+];
+
+const resolveDocType = (type) => {
+    if (type === 'Invoice') return 'Invoice';
+    if (type === 'DC') return 'DC';
+    return 'Quotation';
+};
+
+const getDocPrefix = (type) => {
+    if (type === 'Invoice') return 'INV';
+    if (type === 'DC') return 'DC';
+    return 'QT';
+};
+
+const getDocLabel = (type) => {
+    if (type === 'Invoice') return 'Invoice';
+    if (type === 'DC') return 'Delivery Challan';
+    return 'Quotation';
+};
+
+const swapDocPrefix = (rawNo, targetType) => {
+    const prefix = getDocPrefix(targetType);
+    if (!rawNo) return `${prefix}-${new Date().getFullYear()}-0001`;
+    if (/^(QT|INV|DC)-/i.test(rawNo)) {
+        return rawNo.replace(/^(QT|INV|DC)-/i, `${prefix}-`);
+    }
+    return rawNo;
+};
+
 const STATUS_BADGE = {
     Draft: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
     Sent: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
     Approved: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    Dispatched: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+    Delivered: 'bg-teal-500/20 text-teal-200 border-teal-400/40',
     Paid: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40',
     Rejected: 'bg-rose-500/15 text-rose-300 border-rose-500/30'
 };
@@ -67,6 +110,12 @@ const Quotations = () => {
         date: new Date().toISOString().split('T')[0],
         validUntil: new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0],
         dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+        deliveryDate: new Date().toISOString().split('T')[0],
+        challanType: 'Supply / Delivery',
+        vehicleNo: '',
+        dispatchedThrough: '',
+        receiverName: '',
+        siteAddress: '',
         company: '',
         clientName: '',
         clientEmail: '',
@@ -119,6 +168,7 @@ const Quotations = () => {
         brand: '',
         name: '',
         modelNo: '',
+        serialNo: '',
         description: '',
         qty: 1,
         unit: 'Unit',
@@ -127,9 +177,15 @@ const Quotations = () => {
         taxPercent: 18
     });
 
+    const getDefaultTermsForType = (type) => {
+        if (type === 'Invoice') return DEFAULT_INVOICE_TERMS;
+        if (type === 'DC') return DEFAULT_DC_TERMS;
+        return DEFAULT_QUOTATION_TERMS;
+    };
+
     const openCreateBuilder = async (prefillProduct = null, initialDocType = 'Quotation') => {
-        const targetType = initialDocType === 'Invoice' ? 'Invoice' : 'Quotation';
-        const prefix = targetType === 'Invoice' ? 'INV' : 'QT';
+        const targetType = resolveDocType(initialDocType);
+        const prefix = getDocPrefix(targetType);
         setEditingId(null);
         let nextNo = `${prefix}-${new Date().getFullYear()}-0001`;
         try {
@@ -144,6 +200,7 @@ const Quotations = () => {
                 brand: prefillProduct.brand || '',
                 name: prefillProduct.name || '',
                 modelNo: prefillProduct.modelNo || '',
+                serialNo: '',
                 description: prefillProduct.description || '',
                 qty: 1,
                 unit: prefillProduct.unit || 'Unit',
@@ -153,23 +210,30 @@ const Quotations = () => {
             }]
             : [createEmptyItem()];
 
+        const todayStr = new Date().toISOString().split('T')[0];
         setForm({
             docType: targetType,
             quotationNo: nextNo,
             poNumber: '',
-            date: new Date().toISOString().split('T')[0],
+            date: todayStr,
             validUntil: new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0],
             dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+            deliveryDate: todayStr,
+            challanType: 'Supply / Delivery',
+            vehicleNo: '',
+            dispatchedThrough: '',
+            receiverName: '',
+            siteAddress: '',
             company: '',
             clientName: '',
             clientEmail: '',
             clientPhone: '',
             clientAddress: '',
             clientGst: '',
-            subject: prefillProduct ? `${targetType} for ${prefillProduct.category} - ${prefillProduct.brand}` : '',
-            status: 'Draft',
+            subject: prefillProduct ? `${getDocLabel(targetType)} for ${prefillProduct.category} - ${prefillProduct.brand}` : '',
+            status: targetType === 'DC' ? 'Dispatched' : 'Draft',
             paymentStatus: 'Unpaid',
-            terms: targetType === 'Invoice' ? DEFAULT_INVOICE_TERMS : DEFAULT_QUOTATION_TERMS,
+            terms: getDefaultTermsForType(targetType),
             notes: '',
             items: initialItems
         });
@@ -180,36 +244,36 @@ const Quotations = () => {
     };
 
     const handleSwitchBuilderDocType = async (nextType) => {
-        const isInv = nextType === 'Invoice';
+        const resolved = resolveDocType(nextType);
         let updatedNo = form.quotationNo;
         if (!editingId) {
             try {
-                const res = await api.get(`/api/quotations/next-number?type=${nextType}`);
+                const res = await api.get(`/api/quotations/next-number?type=${resolved}`);
                 if (res.data?.quotationNo) updatedNo = res.data.quotationNo;
             } catch {
-                updatedNo = isInv
-                    ? form.quotationNo.replace(/^QT-/i, 'INV-')
-                    : form.quotationNo.replace(/^INV-/i, 'QT-');
+                updatedNo = swapDocPrefix(form.quotationNo, resolved);
             }
         } else {
-            updatedNo = isInv
-                ? form.quotationNo.replace(/^QT-/i, 'INV-')
-                : form.quotationNo.replace(/^INV-/i, 'QT-');
+            updatedNo = swapDocPrefix(form.quotationNo, resolved);
         }
         setForm(prev => ({
             ...prev,
-            docType: nextType,
+            docType: resolved,
             quotationNo: updatedNo,
+            status: resolved === 'DC' && prev.status === 'Draft' ? 'Dispatched' : prev.status,
             terms:
-                prev.terms === DEFAULT_QUOTATION_TERMS || prev.terms === DEFAULT_INVOICE_TERMS
-                    ? (isInv ? DEFAULT_INVOICE_TERMS : DEFAULT_QUOTATION_TERMS)
+                prev.terms === DEFAULT_QUOTATION_TERMS ||
+                prev.terms === DEFAULT_INVOICE_TERMS ||
+                prev.terms === DEFAULT_DC_TERMS ||
+                !prev.terms
+                    ? getDefaultTermsForType(resolved)
                     : prev.terms
         }));
     };
 
     const openEditBuilder = (q) => {
         setEditingId(q._id);
-        const type = q.docType === 'Invoice' ? 'Invoice' : 'Quotation';
+        const type = resolveDocType(q.docType);
         setForm({
             docType: type,
             quotationNo: q.quotationNo || '',
@@ -217,6 +281,12 @@ const Quotations = () => {
             date: q.date ? new Date(q.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
             validUntil: q.validUntil ? new Date(q.validUntil).toISOString().split('T')[0] : '',
             dueDate: q.dueDate ? new Date(q.dueDate).toISOString().split('T')[0] : '',
+            deliveryDate: q.deliveryDate ? new Date(q.deliveryDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+            challanType: q.challanType || 'Supply / Delivery',
+            vehicleNo: q.vehicleNo || '',
+            dispatchedThrough: q.dispatchedThrough || '',
+            receiverName: q.receiverName || '',
+            siteAddress: q.siteAddress || '',
             company: typeof q.company === 'object' ? q.company?._id || '' : q.company || '',
             clientName: q.clientName || '',
             clientEmail: q.clientEmail || '',
@@ -226,9 +296,9 @@ const Quotations = () => {
             subject: q.subject || '',
             status: q.status || 'Draft',
             paymentStatus: q.paymentStatus || 'Unpaid',
-            terms: q.terms ?? (type === 'Invoice' ? DEFAULT_INVOICE_TERMS : DEFAULT_QUOTATION_TERMS),
+            terms: q.terms ?? getDefaultTermsForType(type),
             notes: q.notes || '',
-            items: (q.items || []).map(it => ({ ...it }))
+            items: (q.items || []).map(it => ({ serialNo: '', ...it }))
         });
         setIsBuilderOpen(true);
     };
@@ -248,38 +318,91 @@ const Quotations = () => {
             date: new Date().toISOString().split('T')[0],
             validUntil: '',
             dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+            deliveryDate: new Date().toISOString().split('T')[0],
+            challanType: 'Supply / Delivery',
+            vehicleNo: '',
+            dispatchedThrough: '',
+            receiverName: '',
+            siteAddress: '',
             company: typeof q.company === 'object' ? q.company?._id || '' : q.company || '',
             clientName: q.clientName || '',
             clientEmail: q.clientEmail || '',
             clientPhone: q.clientPhone || '',
             clientAddress: q.clientAddress || '',
             clientGst: q.clientGst || '',
-            subject: (q.subject || '').replace(/quotation/i, 'Invoice'),
+            subject: (q.subject || '').replace(/quotation|delivery challan/i, 'Invoice'),
             status: 'Sent',
             paymentStatus: 'Unpaid',
             terms: DEFAULT_INVOICE_TERMS,
             notes: q.notes || `Converted from ${q.quotationNo}`,
-            items: (q.items || []).map(it => ({ ...it }))
+            items: (q.items || []).map(it => ({ serialNo: '', ...it }))
+        });
+        setIsBuilderOpen(true);
+    };
+
+    const handleConvertToDC = async (q) => {
+        let nextNo = `DC-${new Date().getFullYear()}-0001`;
+        try {
+            const res = await api.get('/api/quotations/next-number?type=DC');
+            if (res.data?.quotationNo) nextNo = res.data.quotationNo;
+        } catch (e) { /* fallback */ }
+
+        const todayStr = new Date().toISOString().split('T')[0];
+        setEditingId(null);
+        setForm({
+            docType: 'DC',
+            quotationNo: nextNo,
+            poNumber: q.poNumber || q.quotationNo || '',
+            date: todayStr,
+            validUntil: '',
+            dueDate: '',
+            deliveryDate: todayStr,
+            challanType: 'Supply / Delivery',
+            vehicleNo: '',
+            dispatchedThrough: '',
+            receiverName: '',
+            siteAddress: q.siteAddress || q.clientAddress || '',
+            company: typeof q.company === 'object' ? q.company?._id || '' : q.company || '',
+            clientName: q.clientName || '',
+            clientEmail: q.clientEmail || '',
+            clientPhone: q.clientPhone || '',
+            clientAddress: q.clientAddress || '',
+            clientGst: q.clientGst || '',
+            subject: q.subject
+                ? q.subject.replace(/quotation|invoice|proposal/i, 'Delivery Challan')
+                : `Material Delivery against ${q.quotationNo}`,
+            status: 'Dispatched',
+            paymentStatus: 'Unpaid',
+            terms: DEFAULT_DC_TERMS,
+            notes: q.notes || `Delivery Challan generated from ${q.quotationNo}`,
+            items: (q.items || []).map(it => ({ serialNo: '', ...it }))
         });
         setIsBuilderOpen(true);
     };
 
     const handleDuplicateQuotation = async (q) => {
-        const type = q.docType === 'Invoice' ? 'Invoice' : 'Quotation';
+        const type = resolveDocType(q.docType);
         let nextNo = `${q.quotationNo}-COPY`;
         try {
             const res = await api.get(`/api/quotations/next-number?type=${type}`);
             if (res.data?.quotationNo) nextNo = res.data.quotationNo;
         } catch (e) { /* fallback */ }
 
+        const todayStr = new Date().toISOString().split('T')[0];
         setEditingId(null);
         setForm({
             docType: type,
             quotationNo: nextNo,
             poNumber: q.poNumber || '',
-            date: new Date().toISOString().split('T')[0],
+            date: todayStr,
             validUntil: new Date(Date.now() + 15 * 86400000).toISOString().split('T')[0],
             dueDate: new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0],
+            deliveryDate: todayStr,
+            challanType: q.challanType || 'Supply / Delivery',
+            vehicleNo: q.vehicleNo || '',
+            dispatchedThrough: q.dispatchedThrough || '',
+            receiverName: q.receiverName || '',
+            siteAddress: q.siteAddress || '',
             company: typeof q.company === 'object' ? q.company?._id || '' : q.company || '',
             clientName: q.clientName || '',
             clientEmail: q.clientEmail || '',
@@ -287,11 +410,11 @@ const Quotations = () => {
             clientAddress: q.clientAddress || '',
             clientGst: q.clientGst || '',
             subject: q.subject || '',
-            status: 'Draft',
+            status: type === 'DC' ? 'Dispatched' : 'Draft',
             paymentStatus: 'Unpaid',
-            terms: q.terms ?? (type === 'Invoice' ? DEFAULT_INVOICE_TERMS : DEFAULT_QUOTATION_TERMS),
+            terms: q.terms ?? getDefaultTermsForType(type),
             notes: q.notes || '',
-            items: (q.items || []).map(it => ({ ...it }))
+            items: (q.items || []).map(it => ({ serialNo: '', ...it }))
         });
         setIsBuilderOpen(true);
     };
@@ -341,6 +464,7 @@ const Quotations = () => {
             brand: prod.brand || '',
             name: prod.name || '',
             modelNo: prod.modelNo || '',
+            serialNo: '',
             description: prod.description || '',
             qty: 1,
             unit: prod.unit || 'Unit',
@@ -374,6 +498,7 @@ const Quotations = () => {
         let subtotal = 0;
         let discountAmount = 0;
         let taxAmount = 0;
+        let totalQuantity = 0;
 
         form.items.forEach(item => {
             const qty = Number(item.qty) || 0;
@@ -389,10 +514,11 @@ const Quotations = () => {
             subtotal += base;
             discountAmount += disc;
             taxAmount += tax;
+            totalQuantity += qty;
         });
 
         const grandTotal = subtotal - discountAmount + taxAmount;
-        return { subtotal, discountAmount, taxAmount, grandTotal };
+        return { subtotal, discountAmount, taxAmount, grandTotal, totalQuantity };
     }, [form.items]);
 
     const computeLineTotal = (item) => {
@@ -433,13 +559,13 @@ const Quotations = () => {
     };
 
     const handleDeleteQuotation = async (id) => {
-        if (!window.confirm('Delete this quotation permanently?')) return;
+        if (!window.confirm('Delete this document permanently?')) return;
         try {
             await api.delete(`/api/quotations/${id}`);
             if (previewQuotation?._id === id) setPreviewQuotation(null);
             await fetchAllData();
         } catch (err) {
-            alert(err.response?.data?.msg || 'Failed to delete quotation');
+            alert(err.response?.data?.msg || 'Failed to delete document');
         }
     };
 
@@ -453,10 +579,10 @@ const Quotations = () => {
                 await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
                 if (cancelled || !hiddenPdfRef.current) return;
                 const { data, mode } = pdfExportJob;
-                const rawNo = data.quotationNo || (mode === 'Invoice' ? 'INV-2026-0001' : 'QT-2026-0001');
-                const finalNo = mode === 'Invoice' ? rawNo.replace(/^QT-/i, 'INV-') : rawNo.replace(/^INV-/i, 'QT-');
+                const finalNo = swapDocPrefix(data.quotationNo, mode);
                 const safeClient = (data.clientName || 'Client').replace(/[^a-zA-Z0-9_-]+/g, '_');
-                await downloadLiquidGlassPdf(hiddenPdfRef.current, `${mode}_${finalNo}_${safeClient}.pdf`);
+                const filePrefix = mode === 'DC' ? 'DeliveryChallan' : mode;
+                await downloadLiquidGlassPdf(hiddenPdfRef.current, `${filePrefix}_${finalNo}_${safeClient}.pdf`);
             } catch (err) {
                 console.error('Liquid Glass PDF export error:', err);
                 alert('Failed to generate PDF. Please try again.');
@@ -485,7 +611,7 @@ const Quotations = () => {
 
     const filteredQuotations = useMemo(() => {
         return quotations.filter(q => {
-            const type = q.docType === 'Invoice' ? 'Invoice' : 'Quotation';
+            const type = resolveDocType(q.docType);
             if (docTypeFilter !== 'All' && type !== docTypeFilter) return false;
             if (statusFilter !== 'All' && q.status !== statusFilter) return false;
             if (!searchTerm.trim()) return true;
@@ -494,7 +620,9 @@ const Quotations = () => {
                 q.quotationNo?.toLowerCase().includes(s) ||
                 q.clientName?.toLowerCase().includes(s) ||
                 q.subject?.toLowerCase().includes(s) ||
-                q.items?.some(it => it.name?.toLowerCase().includes(s) || it.modelNo?.toLowerCase().includes(s))
+                q.poNumber?.toLowerCase().includes(s) ||
+                q.vehicleNo?.toLowerCase().includes(s) ||
+                q.items?.some(it => it.name?.toLowerCase().includes(s) || it.modelNo?.toLowerCase().includes(s) || it.serialNo?.toLowerCase().includes(s))
             );
         });
     }, [quotations, docTypeFilter, statusFilter, searchTerm]);
@@ -502,11 +630,13 @@ const Quotations = () => {
     const stats = useMemo(() => {
         const total = quotations.length;
         const invoiceCount = quotations.filter(q => q.docType === 'Invoice').length;
-        const quotationCount = total - invoiceCount;
-        const approved = quotations.filter(q => q.status === 'Approved' || q.status === 'Paid');
-        const totalValue = quotations.reduce((acc, q) => acc + (q.grandTotal || 0), 0);
+        const dcCount = quotations.filter(q => q.docType === 'DC').length;
+        const quotationCount = total - invoiceCount - dcCount;
+        const commercialDocs = quotations.filter(q => q.docType !== 'DC');
+        const approved = commercialDocs.filter(q => q.status === 'Approved' || q.status === 'Paid');
+        const totalValue = commercialDocs.reduce((acc, q) => acc + (q.grandTotal || 0), 0);
         const approvedValue = approved.reduce((acc, q) => acc + (q.grandTotal || 0), 0);
-        return { total, quotationCount, invoiceCount, totalValue, approvedValue };
+        return { total, quotationCount, invoiceCount, dcCount, totalValue, approvedValue };
     }, [quotations]);
 
     const formatCurrency = (val) => `₹${Number(val || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
@@ -521,10 +651,10 @@ const Quotations = () => {
                     </div>
                     <div>
                         <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                            Quotation &amp; <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">Invoice Studio</span>
+                            Quotation, Invoice &amp; <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-emerald-400 to-amber-400">DC Studio</span>
                         </h1>
                         <p className="text-xs font-semibold text-slate-400 mt-0.5">
-                            Generate Liquid Glass Quotations &amp; Tax Invoices with SP IT branding and PDF export
+                            Generate Liquid Glass Quotations, Tax Invoices &amp; Delivery Challans (DC) with SP IT branding and PDF export
                         </p>
                     </div>
                 </div>
@@ -546,11 +676,19 @@ const Quotations = () => {
                         <Receipt size={16} />
                         <span>Create Invoice</span>
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => openCreateBuilder(null, 'DC')}
+                        className="px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white border border-amber-300/40 flex items-center justify-center gap-2 text-xs font-black uppercase tracking-wider shadow-lg shadow-amber-500/25 min-h-[44px] flex-1 sm:flex-initial transition-all"
+                    >
+                        <Truck size={16} />
+                        <span>Create DC</span>
+                    </button>
                 </div>
             </div>
 
             {/* Summary Metric Cards */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
                 <div className="glass-card p-5 border border-white/10">
                     <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Quotations</span>
                     <div className="text-2xl sm:text-3xl font-black text-cyan-300 mt-1 font-mono">{stats.quotationCount}</div>
@@ -560,10 +698,14 @@ const Quotations = () => {
                     <div className="text-2xl sm:text-3xl font-black text-emerald-300 mt-1 font-mono">{stats.invoiceCount}</div>
                 </div>
                 <div className="glass-card p-5 border border-white/10">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Delivery Challans</span>
+                    <div className="text-2xl sm:text-3xl font-black text-amber-300 mt-1 font-mono">{stats.dcCount}</div>
+                </div>
+                <div className="glass-card p-5 border border-white/10">
                     <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Approved / Paid</span>
                     <div className="text-xl sm:text-2xl font-black text-emerald-400 mt-1 font-mono truncate">{formatCurrency(stats.approvedValue)}</div>
                 </div>
-                <div className="glass-card p-5 border border-white/10">
+                <div className="glass-card p-5 border border-white/10 col-span-2 sm:col-span-1">
                     <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">Total Pipeline</span>
                     <div className="text-xl sm:text-2xl font-black text-indigo-300 mt-1 font-mono truncate">{formatCurrency(stats.totalValue)}</div>
                 </div>
@@ -575,7 +717,7 @@ const Quotations = () => {
                     <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 w-4 h-4 pointer-events-none" />
                     <input
                         type="text"
-                        placeholder="Search by Number, Client, Subject, or Product..."
+                        placeholder="Search by Number, Client, Subject, PO, Vehicle or Product..."
                         value={searchTerm}
                         onChange={e => setSearchTerm(e.target.value)}
                         className="glass-input w-full pl-10 pr-4 py-2 text-xs font-medium"
@@ -583,23 +725,27 @@ const Quotations = () => {
                 </div>
                 <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
                     <div className="flex items-center gap-1 p-1 rounded-xl bg-white/5 border border-white/10">
-                        {['All', 'Quotation', 'Invoice'].map(dt => (
+                        {['All', 'Quotation', 'Invoice', 'DC'].map(dt => (
                             <button
                                 key={dt}
                                 type="button"
                                 onClick={() => setDocTypeFilter(dt)}
                                 className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
                                     docTypeFilter === dt
-                                        ? (dt === 'Invoice' ? 'bg-emerald-500 text-slate-950' : 'bg-cyan-500 text-slate-950')
+                                        ? (dt === 'Invoice'
+                                            ? 'bg-emerald-500 text-slate-950'
+                                            : dt === 'DC'
+                                                ? 'bg-amber-500 text-slate-950'
+                                                : 'bg-cyan-500 text-slate-950')
                                         : 'text-slate-300 hover:text-white'
                                 }`}
                             >
-                                {dt === 'All' ? 'All Docs' : `${dt}s`}
+                                {dt === 'All' ? 'All Docs' : dt === 'DC' ? 'DCs' : `${dt}s`}
                             </button>
                         ))}
                     </div>
                     <div className="flex items-center gap-1 overflow-x-auto">
-                        {['All', 'Draft', 'Sent', 'Approved', 'Paid', 'Rejected'].map(st => (
+                        {['All', 'Draft', 'Sent', 'Approved', 'Dispatched', 'Delivered', 'Paid', 'Rejected'].map(st => (
                             <button
                                 key={st}
                                 type="button"
@@ -625,19 +771,40 @@ const Quotations = () => {
                 </div>
             ) : filteredQuotations.length === 0 ? (
                 <div className="glass-card p-12 text-center border border-dashed border-white/15 space-y-4">
-                    <FileSpreadsheet size={42} className="text-slate-600 mx-auto" />
-                    <h3 className="text-lg font-bold text-white">No Quotations Found</h3>
+                    {docTypeFilter === 'DC' ? (
+                        <Truck size={42} className="text-amber-500/60 mx-auto" />
+                    ) : (
+                        <FileSpreadsheet size={42} className="text-slate-600 mx-auto" />
+                    )}
+                    <h3 className="text-lg font-bold text-white">
+                        {docTypeFilter === 'DC'
+                            ? 'No Delivery Challans Found'
+                            : docTypeFilter === 'Invoice'
+                                ? 'No Tax Invoices Found'
+                                : 'No Documents Found'}
+                    </h3>
                     <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                        Create your first client quotation directly by selecting products from Material Source or adding custom items.
+                        Create a Quotation, Tax Invoice, or Delivery Challan (DC) directly by picking products from Material Source or adding custom items.
                     </p>
-                    <button onClick={() => openCreateBuilder()} className="glass-button px-6 py-2.5 text-xs font-bold inline-flex items-center gap-2">
-                        <Plus size={15} /> Create Quotation
-                    </button>
+                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                        <button onClick={() => openCreateBuilder(null, 'Quotation')} className="glass-button px-5 py-2.5 text-xs font-bold inline-flex items-center gap-2">
+                            <Plus size={15} /> Create Quotation
+                        </button>
+                        <button
+                            onClick={() => openCreateBuilder(null, 'DC')}
+                            className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white text-xs font-bold inline-flex items-center gap-2"
+                        >
+                            <Truck size={15} /> Create DC
+                        </button>
+                    </div>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
                     {filteredQuotations.map(q => {
-                        const isInv = q.docType === 'Invoice';
+                        const docType = resolveDocType(q.docType);
+                        const isInv = docType === 'Invoice';
+                        const isDC = docType === 'DC';
+                        const totalUnits = (q.items || []).reduce((acc, it) => acc + (Number(it.qty) || 0), 0);
                         return (
                         <motion.div
                             key={q._id}
@@ -652,11 +819,17 @@ const Quotations = () => {
                                         <span className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border ${
                                             isInv
                                                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35'
-                                                : 'bg-indigo-500/20 text-cyan-200 border-cyan-400/35'
+                                                : isDC
+                                                    ? 'bg-amber-500/20 text-amber-300 border-amber-400/35'
+                                                    : 'bg-indigo-500/20 text-cyan-200 border-cyan-400/35'
                                         }`}>
-                                            {isInv ? 'Invoice' : 'Quotation'}
+                                            {isInv ? 'Invoice' : isDC ? 'DC' : 'Quotation'}
                                         </span>
-                                        <span className="text-xs font-mono font-black text-cyan-300 bg-cyan-500/10 px-2.5 py-0.5 rounded-lg border border-cyan-500/20">
+                                        <span className={`text-xs font-mono font-black px-2.5 py-0.5 rounded-lg border ${
+                                            isDC
+                                                ? 'text-amber-300 bg-amber-500/10 border-amber-500/20'
+                                                : 'text-cyan-300 bg-cyan-500/10 border-cyan-500/20'
+                                        }`}>
                                             {q.quotationNo}
                                         </span>
                                     </div>
@@ -675,16 +848,33 @@ const Quotations = () => {
                                 </div>
 
                                 <div className="p-3 rounded-xl bg-white/[0.03] border border-white/5 flex items-center justify-between">
-                                    <div>
-                                        <span className="text-[10px] text-slate-400 uppercase block">Grand Total</span>
-                                        <span className="text-lg font-black font-mono text-emerald-400">
-                                            {formatCurrency(q.grandTotal)}
-                                        </span>
-                                    </div>
-                                    <div className="text-right">
-                                        <span className="text-[10px] text-slate-400 uppercase block">Items</span>
-                                        <span className="text-xs font-bold text-slate-200">{q.items?.length || 0} line items</span>
-                                    </div>
+                                    {isDC ? (
+                                        <>
+                                            <div>
+                                                <span className="text-[10px] text-slate-400 uppercase block">Total Dispatched</span>
+                                                <span className="text-lg font-black font-mono text-amber-300">
+                                                    {totalUnits} {totalUnits === 1 ? 'Unit' : 'Units'}
+                                                </span>
+                                            </div>
+                                            <div className="text-right">
+                                                <span className="text-[10px] text-slate-400 uppercase block">{q.challanType || 'Delivery'}</span>
+                                                <span className="text-xs font-bold text-slate-200">{q.items?.length || 0} line items</span>
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <div>
+                                                <span className="text-[10px] text-slate-400 uppercase block">Grand Total</span>
+                                                <span className="text-lg font-black font-mono text-emerald-400">
+                                                    {formatCurrency(q.grandTotal)}
+                                                </span>
+                                            </div>
+                                            <div className="text-right">
+                                                <span className="text-[10px] text-slate-400 uppercase block">Items</span>
+                                                <span className="text-xs font-bold text-slate-200">{q.items?.length || 0} line items</span>
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
                             </div>
 
@@ -713,11 +903,11 @@ const Quotations = () => {
                                         disabled={exportingPdf}
                                         onClick={() => handleDownloadPDF(q)}
                                         className="p-2 rounded-lg bg-white/5 hover:bg-emerald-500/15 text-slate-300 hover:text-emerald-300 transition-colors disabled:opacity-50"
-                                        title={`Download ${isInv ? 'Invoice' : 'Quotation'} PDF`}
+                                        title={`Download ${getDocLabel(docType)} PDF`}
                                     >
                                         {exportingPdf && pdfExportJob?.data?._id === q._id ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                                     </button>
-                                    {!isInv && (
+                                    {!isInv && !isDC && (
                                         <button
                                             type="button"
                                             onClick={() => handleConvertToInvoice(q)}
@@ -725,6 +915,16 @@ const Quotations = () => {
                                             title="Convert to Tax Invoice"
                                         >
                                             <ArrowRightLeft size={14} />
+                                        </button>
+                                    )}
+                                    {!isDC && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleConvertToDC(q)}
+                                            className="p-2 rounded-lg bg-white/5 hover:bg-amber-500/20 text-slate-300 hover:text-amber-300 transition-colors"
+                                            title="Generate Delivery Challan (DC)"
+                                        >
+                                            <Truck size={14} />
                                         </button>
                                     )}
                                     <button
@@ -774,17 +974,19 @@ const Quotations = () => {
                             <div className="flex items-center gap-3">
                                 {form.docType === 'Invoice' ? (
                                     <Receipt className="text-emerald-400" size={22} />
+                                ) : form.docType === 'DC' ? (
+                                    <Truck className="text-amber-400" size={22} />
                                 ) : (
                                     <FileSpreadsheet className="text-cyan-400" size={22} />
                                 )}
                                 <div>
                                     <h3 className="text-lg font-black text-white">
                                         {editingId
-                                            ? `Edit ${form.docType} (${form.quotationNo})`
-                                            : `Create New ${form.docType}`}
+                                            ? `Edit ${getDocLabel(form.docType)} (${form.quotationNo})`
+                                            : `Create New ${getDocLabel(form.docType)}`}
                                     </h3>
                                     <p className="text-[11px] text-slate-400">
-                                        Switch between Quotation &amp; Tax Invoice anytime — exports in Liquid Glass PDF
+                                        Switch between Quotation, Tax Invoice &amp; Delivery Challan (DC) anytime — exports in Liquid Glass PDF
                                     </p>
                                 </div>
                             </div>
@@ -794,7 +996,7 @@ const Quotations = () => {
                                         type="button"
                                         onClick={() => handleSwitchBuilderDocType('Quotation')}
                                         className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase transition-all ${
-                                            form.docType !== 'Invoice'
+                                            form.docType === 'Quotation'
                                                 ? 'bg-cyan-500 text-slate-950 shadow'
                                                 : 'text-slate-300 hover:text-white'
                                         }`}
@@ -811,6 +1013,17 @@ const Quotations = () => {
                                         }`}
                                     >
                                         Tax Invoice
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSwitchBuilderDocType('DC')}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-black uppercase transition-all ${
+                                            form.docType === 'DC'
+                                                ? 'bg-amber-500 text-slate-950 shadow'
+                                                : 'text-slate-300 hover:text-white'
+                                        }`}
+                                    >
+                                        Delivery Challan
                                     </button>
                                 </div>
                                 <button
@@ -829,18 +1042,20 @@ const Quotations = () => {
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                                 <div>
                                     <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
-                                        {form.docType === 'Invoice' ? 'Invoice No *' : 'Quotation No *'}
+                                        {form.docType === 'Invoice' ? 'Invoice No *' : form.docType === 'DC' ? 'DC / Challan No *' : 'Quotation No *'}
                                     </label>
                                     <input
                                         required
                                         type="text"
                                         value={form.quotationNo}
                                         onChange={e => setForm({ ...form, quotationNo: e.target.value })}
-                                        className="glass-input w-full py-2 px-3 text-xs font-mono font-bold text-cyan-300"
+                                        className={`glass-input w-full py-2 px-3 text-xs font-mono font-bold ${form.docType === 'DC' ? 'text-amber-300' : 'text-cyan-300'}`}
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Issue Date</label>
+                                    <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                                        {form.docType === 'DC' ? 'Challan Date' : 'Issue Date'}
+                                    </label>
                                     <input
                                         type="date"
                                         value={form.date}
@@ -855,6 +1070,16 @@ const Quotations = () => {
                                             type="date"
                                             value={form.dueDate}
                                             onChange={e => setForm({ ...form, dueDate: e.target.value })}
+                                            className="glass-input w-full py-2 px-3 text-xs bg-slate-900"
+                                        />
+                                    </div>
+                                ) : form.docType === 'DC' ? (
+                                    <div>
+                                        <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Delivery / Dispatch Date</label>
+                                        <input
+                                            type="date"
+                                            value={form.deliveryDate}
+                                            onChange={e => setForm({ ...form, deliveryDate: e.target.value })}
                                             className="glass-input w-full py-2 px-3 text-xs bg-slate-900"
                                         />
                                     </div>
@@ -879,6 +1104,8 @@ const Quotations = () => {
                                         <option value="Draft">Draft</option>
                                         <option value="Sent">Sent</option>
                                         <option value="Approved">Approved</option>
+                                        <option value="Dispatched">Dispatched</option>
+                                        <option value="Delivered">Delivered</option>
                                         <option value="Paid">Paid</option>
                                         <option value="Rejected">Rejected</option>
                                     </select>
@@ -908,6 +1135,73 @@ const Quotations = () => {
                                             <option value="Partial">Partially Paid</option>
                                             <option value="Paid">Paid</option>
                                         </select>
+                                    </div>
+                                </div>
+                            )}
+
+                            {form.docType === 'DC' && (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-amber-500/[0.06] border border-amber-400/25">
+                                    <div>
+                                        <label className="block text-[10px] font-bold uppercase text-amber-300 mb-1">Challan Type</label>
+                                        <select
+                                            value={form.challanType}
+                                            onChange={e => setForm({ ...form, challanType: e.target.value })}
+                                            className="glass-input w-full py-2 px-3 text-xs bg-slate-900 font-bold"
+                                        >
+                                            {CHALLAN_TYPES.map(ct => (
+                                                <option key={ct} value={ct}>{ct}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold uppercase text-amber-300 mb-1">PO / Invoice / QT Ref No</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. PO-2026-441 or QT-2026-0001"
+                                            value={form.poNumber}
+                                            onChange={e => setForm({ ...form, poNumber: e.target.value })}
+                                            className="glass-input w-full py-2 px-3 text-xs font-mono"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold uppercase text-amber-300 mb-1">Dispatched Through / Mode</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. Hand Delivery / Technician / Courier"
+                                            value={form.dispatchedThrough}
+                                            onChange={e => setForm({ ...form, dispatchedThrough: e.target.value })}
+                                            className="glass-input w-full py-2 px-3 text-xs"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold uppercase text-amber-300 mb-1">Vehicle / Docket / AWB No</label>
+                                        <input
+                                            type="text"
+                                            placeholder="e.g. MH-12-AB-1234"
+                                            value={form.vehicleNo}
+                                            onChange={e => setForm({ ...form, vehicleNo: e.target.value })}
+                                            className="glass-input w-full py-2 px-3 text-xs font-mono"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold uppercase text-amber-300 mb-1">Receiver / Contact Person</label>
+                                        <input
+                                            type="text"
+                                            placeholder="Site engineer / store contact"
+                                            value={form.receiverName}
+                                            onChange={e => setForm({ ...form, receiverName: e.target.value })}
+                                            className="glass-input w-full py-2 px-3 text-xs"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold uppercase text-amber-300 mb-1">Delivery / Site Address (If Different)</label>
+                                        <input
+                                            type="text"
+                                            placeholder="Leave blank to use Client Address"
+                                            value={form.siteAddress}
+                                            onChange={e => setForm({ ...form, siteAddress: e.target.value })}
+                                            className="glass-input w-full py-2 px-3 text-xs"
+                                        />
                                     </div>
                                 </div>
                             )}
@@ -968,7 +1262,11 @@ const Quotations = () => {
                                 </div>
                                 <input
                                     type="text"
-                                    placeholder="Quotation Subject (e.g. Proposal for Firewall & Network Upgrade)"
+                                    placeholder={
+                                        form.docType === 'DC'
+                                            ? 'Delivery Purpose / Subject (e.g. Material Dispatch for Firewall & Switch Installation)'
+                                            : 'Quotation / Invoice Subject (e.g. Proposal for Firewall & Network Upgrade)'
+                                    }
                                     value={form.subject}
                                     onChange={e => setForm({ ...form, subject: e.target.value })}
                                     className="glass-input w-full py-2 px-3 text-xs"
@@ -1036,90 +1334,156 @@ const Quotations = () => {
                             {/* Row 4: Line Items */}
                             <div className="space-y-3">
                                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-300">
-                                    Quotation Items ({form.items.length})
+                                    {form.docType === 'DC' ? `Dispatched Items (${form.items.length})` : `${getDocLabel(form.docType)} Items (${form.items.length})`}
                                 </h4>
                                 <div className="space-y-2.5">
                                     {form.items.map((item, idx) => (
                                         <div key={idx} className="p-3.5 rounded-2xl bg-white/[0.03] border border-white/10 space-y-2.5">
-                                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                                                <div className="sm:col-span-4">
-                                                    <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Product / Service Name *</label>
-                                                    <input
-                                                        required
-                                                        type="text"
-                                                        placeholder="Product or service name"
-                                                        value={item.name}
-                                                        onChange={e => handleItemChange(idx, 'name', e.target.value)}
-                                                        className="glass-input w-full py-1.5 px-2.5 text-xs font-bold"
-                                                    />
+                                            {form.docType === 'DC' ? (
+                                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                                                    <div className="sm:col-span-4">
+                                                        <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Item / Material Name *</label>
+                                                        <input
+                                                            required
+                                                            type="text"
+                                                            placeholder="Product or material name"
+                                                            value={item.name}
+                                                            onChange={e => handleItemChange(idx, 'name', e.target.value)}
+                                                            className="glass-input w-full py-1.5 px-2.5 text-xs font-bold"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-2">
+                                                        <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Model No</label>
+                                                        <input
+                                                            type="text"
+                                                            placeholder="Model"
+                                                            value={item.modelNo}
+                                                            onChange={e => handleItemChange(idx, 'modelNo', e.target.value)}
+                                                            className="glass-input w-full py-1.5 px-2.5 text-xs font-mono"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-3">
+                                                        <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Serial No / Asset Tag</label>
+                                                        <input
+                                                            type="text"
+                                                            placeholder="S/N or Remarks"
+                                                            value={item.serialNo || ''}
+                                                            onChange={e => handleItemChange(idx, 'serialNo', e.target.value)}
+                                                            className="glass-input w-full py-1.5 px-2.5 text-xs font-mono text-amber-200"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-1">
+                                                        <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Unit</label>
+                                                        <input
+                                                            type="text"
+                                                            placeholder="Unit"
+                                                            value={item.unit || 'Unit'}
+                                                            onChange={e => handleItemChange(idx, 'unit', e.target.value)}
+                                                            className="glass-input w-full py-1.5 px-2 text-xs text-center"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-1">
+                                                        <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Qty</label>
+                                                        <input
+                                                            type="number"
+                                                            min="1"
+                                                            value={item.qty}
+                                                            onChange={e => handleItemChange(idx, 'qty', e.target.value)}
+                                                            className="glass-input w-full py-1.5 px-2 text-xs text-center font-mono font-bold text-amber-300"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-1 flex items-end justify-end pt-3 sm:pt-4">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRemoveItem(idx)}
+                                                            className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20"
+                                                            title="Remove row"
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    </div>
                                                 </div>
-                                                <div className="sm:col-span-2">
-                                                    <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Model No</label>
-                                                    <input
-                                                        type="text"
-                                                        placeholder="Model"
-                                                        value={item.modelNo}
-                                                        onChange={e => handleItemChange(idx, 'modelNo', e.target.value)}
-                                                        className="glass-input w-full py-1.5 px-2.5 text-xs font-mono"
-                                                    />
+                                            ) : (
+                                                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                                                    <div className="sm:col-span-4">
+                                                        <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Product / Service Name *</label>
+                                                        <input
+                                                            required
+                                                            type="text"
+                                                            placeholder="Product or service name"
+                                                            value={item.name}
+                                                            onChange={e => handleItemChange(idx, 'name', e.target.value)}
+                                                            className="glass-input w-full py-1.5 px-2.5 text-xs font-bold"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-2">
+                                                        <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Model No</label>
+                                                        <input
+                                                            type="text"
+                                                            placeholder="Model"
+                                                            value={item.modelNo}
+                                                            onChange={e => handleItemChange(idx, 'modelNo', e.target.value)}
+                                                            className="glass-input w-full py-1.5 px-2.5 text-xs font-mono"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-1">
+                                                        <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Qty</label>
+                                                        <input
+                                                            type="number"
+                                                            min="1"
+                                                            value={item.qty}
+                                                            onChange={e => handleItemChange(idx, 'qty', e.target.value)}
+                                                            className="glass-input w-full py-1.5 px-2 text-xs text-center font-mono"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-2">
+                                                        <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Rate (₹)</label>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            step="any"
+                                                            value={item.unitPrice}
+                                                            onChange={e => handleItemChange(idx, 'unitPrice', e.target.value)}
+                                                            className="glass-input w-full py-1.5 px-2.5 text-xs font-mono text-emerald-300"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-1">
+                                                        <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Disc%</label>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            max="100"
+                                                            value={item.discountPercent}
+                                                            onChange={e => handleItemChange(idx, 'discountPercent', e.target.value)}
+                                                            className="glass-input w-full py-1.5 px-2 text-xs text-center font-mono"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-1">
+                                                        <label className="text-[9px] uppercase text-slate-500 block mb-0.5">GST%</label>
+                                                        <input
+                                                            type="number"
+                                                            min="0"
+                                                            max="100"
+                                                            value={item.taxPercent}
+                                                            onChange={e => handleItemChange(idx, 'taxPercent', e.target.value)}
+                                                            className="glass-input w-full py-1.5 px-2 text-xs text-center font-mono"
+                                                        />
+                                                    </div>
+                                                    <div className="sm:col-span-1 flex items-end justify-between sm:justify-end gap-2 pt-3 sm:pt-4">
+                                                        <span className="text-xs font-mono font-bold text-white sm:hidden">
+                                                            {formatCurrency(computeLineTotal(item))}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleRemoveItem(idx)}
+                                                            className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20"
+                                                            title="Remove row"
+                                                        >
+                                                            <Trash2 size={14} />
+                                                        </button>
+                                                    </div>
                                                 </div>
-                                                <div className="sm:col-span-1">
-                                                    <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Qty</label>
-                                                    <input
-                                                        type="number"
-                                                        min="1"
-                                                        value={item.qty}
-                                                        onChange={e => handleItemChange(idx, 'qty', e.target.value)}
-                                                        className="glass-input w-full py-1.5 px-2 text-xs text-center font-mono"
-                                                    />
-                                                </div>
-                                                <div className="sm:col-span-2">
-                                                    <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Rate (₹)</label>
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        step="any"
-                                                        value={item.unitPrice}
-                                                        onChange={e => handleItemChange(idx, 'unitPrice', e.target.value)}
-                                                        className="glass-input w-full py-1.5 px-2.5 text-xs font-mono text-emerald-300"
-                                                    />
-                                                </div>
-                                                <div className="sm:col-span-1">
-                                                    <label className="text-[9px] uppercase text-slate-500 block mb-0.5">Disc%</label>
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        max="100"
-                                                        value={item.discountPercent}
-                                                        onChange={e => handleItemChange(idx, 'discountPercent', e.target.value)}
-                                                        className="glass-input w-full py-1.5 px-2 text-xs text-center font-mono"
-                                                    />
-                                                </div>
-                                                <div className="sm:col-span-1">
-                                                    <label className="text-[9px] uppercase text-slate-500 block mb-0.5">GST%</label>
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        max="100"
-                                                        value={item.taxPercent}
-                                                        onChange={e => handleItemChange(idx, 'taxPercent', e.target.value)}
-                                                        className="glass-input w-full py-1.5 px-2 text-xs text-center font-mono"
-                                                    />
-                                                </div>
-                                                <div className="sm:col-span-1 flex items-end justify-between sm:justify-end gap-2 pt-3 sm:pt-4">
-                                                    <span className="text-xs font-mono font-bold text-white sm:hidden">
-                                                        {formatCurrency(computeLineTotal(item))}
-                                                    </span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleRemoveItem(idx)}
-                                                        className="p-1.5 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20"
-                                                        title="Remove row"
-                                                    >
-                                                        <Trash2 size={14} />
-                                                    </button>
-                                                </div>
-                                            </div>
+                                            )}
                                             <div className="flex items-center justify-between gap-3 text-[11px]">
                                                 <input
                                                     type="text"
@@ -1128,9 +1492,11 @@ const Quotations = () => {
                                                     onChange={e => handleItemChange(idx, 'description', e.target.value)}
                                                     className="glass-input flex-1 py-1 px-2.5 text-[11px] text-slate-300"
                                                 />
-                                                <span className="hidden sm:inline font-mono font-bold text-cyan-300 shrink-0">
-                                                    Line Total: {formatCurrency(computeLineTotal(item))}
-                                                </span>
+                                                {form.docType !== 'DC' && (
+                                                    <span className="hidden sm:inline font-mono font-bold text-cyan-300 shrink-0">
+                                                        Line Total: {formatCurrency(computeLineTotal(item))}
+                                                    </span>
+                                                )}
                                             </div>
                                         </div>
                                     ))}
@@ -1141,7 +1507,9 @@ const Quotations = () => {
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                                 <div className="lg:col-span-7 space-y-3">
                                     <div>
-                                        <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Terms & Conditions</label>
+                                        <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                                            {form.docType === 'DC' ? 'Delivery Terms & Instructions' : 'Terms & Conditions'}
+                                        </label>
                                         <textarea
                                             rows={4}
                                             value={form.terms}
@@ -1162,25 +1530,49 @@ const Quotations = () => {
                                 </div>
 
                                 <div className="lg:col-span-5 p-4 rounded-2xl bg-black/40 border border-white/10 space-y-2.5 flex flex-col justify-between">
-                                    <div className="space-y-2 text-xs">
-                                        <div className="flex justify-between text-slate-400">
-                                            <span>Subtotal</span>
-                                            <span className="font-mono font-bold text-white">{formatCurrency(summaryTotals.subtotal)}</span>
+                                    {form.docType === 'DC' ? (
+                                        <div className="space-y-2 text-xs">
+                                            <div className="flex justify-between text-slate-400">
+                                                <span>Total Line Items</span>
+                                                <span className="font-mono font-bold text-white">{form.items.length}</span>
+                                            </div>
+                                            <div className="flex justify-between text-slate-400">
+                                                <span>Challan Type</span>
+                                                <span className="font-bold text-amber-300">{form.challanType || 'Supply / Delivery'}</span>
+                                            </div>
+                                            <div className="flex justify-between text-slate-400">
+                                                <span>Dispatched Via</span>
+                                                <span className="font-bold text-slate-200">{form.dispatchedThrough || 'Standard Delivery'}</span>
+                                            </div>
+                                            <div className="h-[1px] bg-white/10 my-2" />
+                                            <div className="flex justify-between items-center text-base font-black">
+                                                <span className="text-white">Total Quantity</span>
+                                                <span className="font-mono text-amber-400 text-xl">
+                                                    {summaryTotals.totalQuantity} {summaryTotals.totalQuantity === 1 ? 'Unit' : 'Units'}
+                                                </span>
+                                            </div>
                                         </div>
-                                        <div className="flex justify-between text-slate-400">
-                                            <span>Discount</span>
-                                            <span className="font-mono text-amber-400">- {formatCurrency(summaryTotals.discountAmount)}</span>
+                                    ) : (
+                                        <div className="space-y-2 text-xs">
+                                            <div className="flex justify-between text-slate-400">
+                                                <span>Subtotal</span>
+                                                <span className="font-mono font-bold text-white">{formatCurrency(summaryTotals.subtotal)}</span>
+                                            </div>
+                                            <div className="flex justify-between text-slate-400">
+                                                <span>Discount</span>
+                                                <span className="font-mono text-amber-400">- {formatCurrency(summaryTotals.discountAmount)}</span>
+                                            </div>
+                                            <div className="flex justify-between text-slate-400">
+                                                <span>GST / Tax</span>
+                                                <span className="font-mono text-cyan-300">+ {formatCurrency(summaryTotals.taxAmount)}</span>
+                                            </div>
+                                            <div className="h-[1px] bg-white/10 my-2" />
+                                            <div className="flex justify-between items-center text-base font-black">
+                                                <span className="text-white">Grand Total</span>
+                                                <span className="font-mono text-emerald-400 text-xl">{formatCurrency(summaryTotals.grandTotal)}</span>
+                                            </div>
                                         </div>
-                                        <div className="flex justify-between text-slate-400">
-                                            <span>GST / Tax</span>
-                                            <span className="font-mono text-cyan-300">+ {formatCurrency(summaryTotals.taxAmount)}</span>
-                                        </div>
-                                        <div className="h-[1px] bg-white/10 my-2" />
-                                        <div className="flex justify-between items-center text-base font-black">
-                                            <span className="text-white">Grand Total</span>
-                                            <span className="font-mono text-emerald-400 text-xl">{formatCurrency(summaryTotals.grandTotal)}</span>
-                                        </div>
-                                    </div>
+                                    )}
 
                                     <div className="flex items-center gap-2.5 pt-4">
                                         <button
@@ -1195,7 +1587,7 @@ const Quotations = () => {
                                             disabled={saving}
                                             className="flex-1 glass-button py-2.5 rounded-xl text-xs font-black uppercase tracking-wider"
                                         >
-                                            {saving ? 'Saving...' : editingId ? `Update ${form.docType}` : `Save ${form.docType}`}
+                                            {saving ? 'Saving...' : editingId ? `Update ${getDocLabel(form.docType)}` : `Save ${getDocLabel(form.docType)}`}
                                         </button>
                                     </div>
                                 </div>
@@ -1221,12 +1613,10 @@ const Quotations = () => {
                     >
                         <div className="px-4 sm:px-6 py-3.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2.5 bg-white/[0.03] shrink-0">
                             <div className="flex items-center gap-2.5 flex-wrap">
-                                <span className="font-mono font-black text-cyan-300 text-sm">
-                                    {previewMode === 'Invoice'
-                                        ? previewQuotation.quotationNo.replace(/^QT-/i, 'INV-')
-                                        : previewQuotation.quotationNo.replace(/^INV-/i, 'QT-')}
+                                <span className={`font-mono font-black text-sm ${previewMode === 'DC' ? 'text-amber-300' : 'text-cyan-300'}`}>
+                                    {swapDocPrefix(previewQuotation.quotationNo, previewMode)}
                                 </span>
-                                {/* Instant Quotation / Invoice Format Toggle */}
+                                {/* Instant Quotation / Invoice / Delivery Challan Format Toggle */}
                                 <div className="flex items-center p-0.5 rounded-xl bg-white/5 border border-white/15">
                                     <button
                                         type="button"
@@ -1250,6 +1640,17 @@ const Quotations = () => {
                                     >
                                         Tax Invoice
                                     </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPreviewMode('DC')}
+                                        className={`px-3 py-1 rounded-lg text-[11px] font-black uppercase transition-all ${
+                                            previewMode === 'DC'
+                                                ? 'bg-amber-500 text-slate-950'
+                                                : 'text-slate-300 hover:text-white'
+                                        }`}
+                                    >
+                                        Delivery Challan
+                                    </button>
                                 </div>
                             </div>
 
@@ -1271,6 +1672,15 @@ const Quotations = () => {
                                 >
                                     {exportingPdf && pdfExportJob?.mode === 'Invoice' ? <Loader2 size={14} className="animate-spin" /> : <Receipt size={14} />}
                                     <span>Invoice PDF</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={exportingPdf}
+                                    onClick={() => handleDownloadPDF(previewQuotation, 'DC')}
+                                    className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/35 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+                                >
+                                    {exportingPdf && pdfExportJob?.mode === 'DC' ? <Loader2 size={14} className="animate-spin" /> : <Truck size={14} />}
+                                    <span>DC PDF</span>
                                 </button>
                                 <button
                                     type="button"

@@ -6,6 +6,7 @@ const QuotationItemSchema = new mongoose.Schema({
     brand: { type: String, default: '' },
     name: { type: String, required: true, trim: true },
     modelNo: { type: String, default: '', trim: true },
+    serialNo: { type: String, default: '', trim: true },
     description: { type: String, default: '', trim: true },
     qty: { type: Number, required: true, default: 1, min: 1 },
     unit: { type: String, default: 'Unit', trim: true },
@@ -18,7 +19,7 @@ const QuotationItemSchema = new mongoose.Schema({
 const QuotationSchema = new mongoose.Schema({
     docType: {
         type: String,
-        enum: ['Quotation', 'Invoice'],
+        enum: ['Quotation', 'Invoice', 'DC'],
         default: 'Quotation'
     },
     quotationNo: { type: String, required: true, unique: true, trim: true },
@@ -26,6 +27,12 @@ const QuotationSchema = new mongoose.Schema({
     date: { type: Date, default: Date.now },
     validUntil: { type: Date },
     dueDate: { type: Date },
+    deliveryDate: { type: Date },
+    challanType: { type: String, default: 'Supply / Delivery', trim: true },
+    vehicleNo: { type: String, default: '', trim: true },
+    dispatchedThrough: { type: String, default: '', trim: true },
+    receiverName: { type: String, default: '', trim: true },
+    siteAddress: { type: String, default: '', trim: true },
     company: { type: mongoose.Schema.Types.ObjectId, ref: 'Company' },
     clientName: { type: String, required: true, trim: true },
     clientEmail: { type: String, default: '', trim: true },
@@ -47,7 +54,7 @@ const QuotationSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['Draft', 'Sent', 'Approved', 'Rejected', 'Paid'],
+        enum: ['Draft', 'Sent', 'Approved', 'Dispatched', 'Delivered', 'Rejected', 'Paid'],
         default: 'Draft'
     },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
